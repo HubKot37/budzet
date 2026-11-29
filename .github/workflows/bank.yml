@@ -5,12 +5,12 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "Co zrobiÄ‡"
+        description: "Co zrobić"
         type: choice
         options: [sync, link, session, list]
         default: sync
       value:
-        description: "link: ca / revolut Â· session: kod z aplikacji Â· list: kraj (np. PL, LT)"
+        description: "link: ca / revolut · session: kod z aplikacji · list: kraj (np. PL, LT)"
         required: false
       country:
         description: "Kraj banku (opcjonalnie, np. PL lub LT dla Revoluta)"
