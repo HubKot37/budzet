@@ -450,8 +450,73 @@ function setStatus(){
   el.textContent = S.demo ? "Przykładowe dane" : "Zapisane w tym telefonie";
 }
 
+// ---------- automatyczne pobieranie z banku (GitHub Actions + Enable Banking) ----------
+const BANK_PASS_KEY = "budzet-bank-pass", BANK_FILE = "data/bank.enc.json";
+S.bank = {};
+function b64u8(s){ const b=atob(s); const u=new Uint8Array(b.length); for(let i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return u; }
+async function bankDecrypt(raw, pass){
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey({name:"PBKDF2", salt:b64u8(raw.salt), iterations:200000, hash:"SHA-256"}, base, {name:"AES-GCM", length:256}, false, ["decrypt"]);
+  const pt = await crypto.subtle.decrypt({name:"AES-GCM", iv:b64u8(raw.iv)}, key, b64u8(raw.data));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+async function bankSync(manual){
+  const pass = localStorage.getItem(BANK_PASS_KEY);
+  if(!pass || !(window.crypto && crypto.subtle)) { if(manual) render(); return; }
+  let raw;
+  try{ const r = await fetch(BANK_FILE+"?t="+Date.now(), {cache:"no-store"}); if(!r.ok){ S.bank={err:"Bank nie jest jeszcze połączony (brak pliku z danymi)."}; if(manual) render(); return; } raw = await r.json(); }
+  catch(e){ S.bank={err:"Brak internetu — spróbuję przy następnym uruchomieniu."}; if(manual) render(); return; }
+  let st;
+  try{ st = await bankDecrypt(raw, pass); }
+  catch(e){ S.bank={err:"Złe hasło do danych z banku."}; render(); return; }
+  if(S.demo && (st.txs||[]).length) leaveDemo();
+  S.settings.bankSeen = S.settings.bankSeen || [];
+  const seen = new Set(S.settings.bankSeen), existing = new Set(allTx().map(t=>t.id));
+  const touched = new Set(); let n = 0;
+  for(const b of st.txs||[]){
+    if(seen.has(b.id)) continue;
+    seen.add(b.id); S.settings.bankSeen.push(b.id);
+    if(existing.has(b.id)) continue;
+    const t = {id:b.id, date:b.date, amount:b.amount, cp:b.cp, desc:b.desc, src:"bank"};
+    t.cat = categorize(t, S.settings);
+    const ym = t.date.slice(0,7);
+    (S.months[ym] = S.months[ym]||[]).push(t); touched.add(ym); n++;
+  }
+  if(S.settings.bankSeen.length>5000) S.settings.bankSeen = S.settings.bankSeen.slice(-5000);
+  const bals = Object.values(st.balances||{});
+  if(bals.length){ const at = bals.map(b=>b.at).sort().slice(-1)[0].replace("T"," ").slice(0,19); S.settings.balance = {amount: Math.round(bals.reduce((s,b)=>s+b.amount,0)*100)/100, at}; }
+  S.settings.bankLast = st.updatedAt;
+  S.bank = {ok:true, updatedAt:st.updatedAt, notes:st.notes||[], sessions:(st.sessions||[]).map(s=>({bank:s.bank, validUntil:s.validUntil, n:s.accounts.length})), added:n};
+  save("settings"); touched.forEach(saveMonth);
+  if(n){ const last=[...touched].sort().slice(-1)[0]; if(!S.month || last>S.month) S.month=last; }
+  render();
+  if(n && !manual) flash(`Z banku pobrano ${n} nowych transakcji.`);
+  else if(manual) flash(n ? `Z banku pobrano ${n} nowych transakcji.` : "Brak nowych transakcji z banku.");
+}
+function viewBank(){
+  const B = S.bank, has = !!localStorage.getItem(BANK_PASS_KEY);
+  let h = `<div class="card"><h2>Automatycznie z banku</h2>`;
+  if(S.bankCode) h += `<div class="banner">Bank zwrócił kod logowania. Skopiuj go i wklej w GitHub → Actions → <b>Bank</b> → Run workflow (akcja <b>session</b>):<br><code style="word-break:break-all">${esc(S.bankCode)}</code><br><button class="btn primary small" data-act="copycode">Kopiuj kod</button></div>`;
+  if(!has){
+    h += `<p class="muted small">Wpisz hasło, które ustawiłeś jako sekret <b>BANK_PASSPHRASE</b> na GitHubie. Zapisze się tylko w tym telefonie.</p>
+      <div class="row"><input id="bankpass" type="password" autocomplete="off" placeholder="Hasło do danych z banku"><button class="btn primary" data-act="bankpass">Połącz</button></div>`;
+  } else {
+    if(B.err) h += `<div class="banner warn">${esc(B.err)}</div>`;
+    if(B.ok){
+      h += `<p class="small">Ostatnia synchronizacja: <b>${new Date(B.updatedAt).toLocaleString("pl-PL")}</b></p>`;
+      h += (B.sessions||[]).map(s=>`<p class="small">${esc(s.bank)} · kont: ${s.n} · zgoda do ${esc((s.validUntil||"?").slice(0,10))}</p>`).join("");
+      h += (B.notes||[]).map(n=>`<div class="banner warn small">${esc(n)}</div>`).join("");
+    }
+    h += `<div class="row"><button class="btn primary" data-act="banksync">Pobierz teraz</button><button class="btn ghost" data-act="bankforget">Zmień hasło</button></div>`;
+  }
+  return h + `</div>`;
+}
+
 // ---------- start ----------
 function start(){
+  const q = new URLSearchParams(location.search);
+  if(q.get("code")){ S.bankCode = q.get("code"); history.replaceState(null, "", location.pathname + "#import"); }
+  else if(q.get("error")){ history.replaceState(null, "", location.pathname + "#import"); setTimeout(()=>flash("Bank nie wydał zgody: "+(q.get("error_description")||q.get("error"))), 300); }
   route();
   const data = readLocal();
   if(data && data.settings){
@@ -462,6 +527,8 @@ function start(){
   S.loaded = true;
   try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
   render();
+  bankSync(false);
+  document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible") bankSync(false); });
   if("serviceWorker" in navigator && location.protocol==="https:"){ navigator.serviceWorker.register("sw.js").catch(()=>{}); }
 }
 function applyMigration(){ if(S.settings && S.settings._recat){ delete S.settings._recat; if(!S.demo){ recatAll(); save("settings"); } } }
@@ -778,6 +845,7 @@ function viewImport(){
     </div>
   </div>`;
   if(S.imp) h += viewMapping();
+  h += viewBank();
   h += `<div class="card">
     <h2>Kopia zapasowa</h2>
     <p class="muted small">Dane są tylko w tym telefonie. Co jakiś czas zapisz kopię do aplikacji Pliki (np. na iCloud Drive), żeby nie stracić historii przy zmianie telefonu.</p>
@@ -884,6 +952,10 @@ document.addEventListener("click", e=>{
   if(a==="showinne"){ S.cat = "inne"; S.q=""; location.hash = "transakcje"; }
   if(a==="pick") $("#file").click();
   if(a==="backup") downloadBackup();
+  if(a==="bankpass"){ const v=($("#bankpass").value||"").trim(); if(!v) return; localStorage.setItem(BANK_PASS_KEY, v); bankSync(true); }
+  if(a==="banksync") bankSync(true);
+  if(a==="bankforget"){ localStorage.removeItem(BANK_PASS_KEY); S.bank={}; render(); }
+  if(a==="copycode"){ navigator.clipboard && navigator.clipboard.writeText(S.bankCode).then(()=>flash("Skopiowano kod."),()=>{}); }
   if(a==="restore") $("#bfile").click();
   if(a==="cancelimp"){ S.imp = null; render(); }
   if(a==="manualmap"){ const m=S.imp.map; S.imp.map={date:m.date, date2:m.date2, amount:m.amount, debit:-1, credit:-1, cp:m.place, desc:m.desc.slice()}; render(); }

@@ -1,0 +1,48 @@
+name: Bank
+on:
+  schedule:
+    - cron: "17 */4 * * *"   # co 4 godziny
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Co zrobić"
+        type: choice
+        options: [sync, link, session, list]
+        default: sync
+      value:
+        description: "link: ca / revolut · session: kod z aplikacji · list: kraj (np. PL, LT)"
+        required: false
+      country:
+        description: "Kraj banku (opcjonalnie, np. PL lub LT dla Revoluta)"
+        required: false
+permissions:
+  contents: write
+concurrency:
+  group: bank
+  cancel-in-progress: false
+jobs:
+  bank:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Run
+        env:
+          EB_APP_ID: ${{ secrets.EB_APP_ID }}
+          EB_PRIVATE_KEY: ${{ secrets.EB_PRIVATE_KEY }}
+          BANK_PASSPHRASE: ${{ secrets.BANK_PASSPHRASE }}
+          REDIRECT_URL: ${{ vars.REDIRECT_URL || format('https://{0}.github.io/{1}/', github.repository_owner, github.event.repository.name) }}
+          ACTION: ${{ inputs.action || 'sync' }}
+          VALUE: ${{ inputs.value }}
+          COUNTRY: ${{ inputs.country }}
+        run: node sync/bank.mjs "$ACTION" "$VALUE" "$COUNTRY"
+      - name: Save
+        run: |
+          git config user.name "bank-sync"
+          git config user.email "bank-sync@users.noreply.github.com"
+          git add data/bank.enc.json 2>/dev/null || exit 0
+          git diff --cached --quiet && exit 0
+          git commit -m "Bank: synchronizacja"
+          git pull --rebase && git push
