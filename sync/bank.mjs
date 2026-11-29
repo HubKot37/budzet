@@ -17,12 +17,22 @@ const unb64 = s => new Uint8Array(Buffer.from(s, "base64"));
 
 function need(...names){ for(const n of names) if(!process.env[n]) throw new Error(`Brak sekretu ${n} (Settings → Secrets and variables → Actions).`); }
 
+// klucz wklejony w dowolnej formie (spłaszczone linie, \n, spacje, sam base64)
+function pem(raw){
+  const s = raw.replace(/\\n/g,"\n").trim();
+  const m = s.match(/-----BEGIN ([A-Z ]+)-----([\s\S]*?)-----END \1-----/);
+  const type = m ? m[1] : "PRIVATE KEY";
+  const body = (m ? m[2] : s).replace(/[^A-Za-z0-9+/=]/g,"");
+  if(body.length < 200) throw new Error("EB_PRIVATE_KEY wygląda na niepełny — wklej całą zawartość pliku .pem.");
+  return `-----BEGIN ${type}-----\n${body.match(/.{1,64}/g).join("\n")}\n-----END ${type}-----\n`;
+}
+
 // ---------- JWT ----------
 function jwt(){
   const enc = o => Buffer.from(JSON.stringify(o)).toString("base64url");
   const now = Math.floor(Date.now()/1000);
   const data = enc({typ:"JWT", alg:"RS256", kid:EB_APP_ID}) + "." + enc({iss:"enablebanking.com", aud:"api.enablebanking.com", iat:now, exp:now+3600});
-  const key = EB_PRIVATE_KEY.includes("\\n") ? EB_PRIVATE_KEY.replace(/\\n/g,"\n") : EB_PRIVATE_KEY;
+  const key = pem(EB_PRIVATE_KEY);
   return data + "." + createSign("RSA-SHA256").update(data).sign(key, "base64url");
 }
 async function api(method, path, body){
