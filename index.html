@@ -485,6 +485,7 @@ async function bankSync(manual){
   if(S.settings.bankSeen.length>5000) S.settings.bankSeen = S.settings.bankSeen.slice(-5000);
   const bals = Object.values(st.balances||{});
   if(bals.length){ const at = bals.map(b=>b.at).sort().slice(-1)[0].replace("T"," ").slice(0,19); S.settings.balance = {amount: Math.round(bals.reduce((s,b)=>s+b.amount,0)*100)/100, at}; }
+  { const own={}; for(const se of st.sessions||[]) for(const ac of se.accounts||[]) own[ac.uid]=se.bank; const per={}; for(const [uid,bl] of Object.entries(st.balances||{})){ const n=own[uid]||"Inne"; per[n]=Math.round(((per[n]||0)+bl.amount)*100)/100; } S.settings.bankBalances=per; }
   S.settings.bankLast = st.updatedAt;
   S.bank = {ok:true, updatedAt:st.updatedAt, notes:st.notes||[], sessions:(st.sessions||[]).map(s=>({bank:s.bank, validUntil:s.validUntil, n:s.accounts.length})), added:n};
   save("settings"); touched.forEach(saveMonth);
@@ -675,7 +676,7 @@ function viewOverview(){
   return `
   <div class="row spread">${monthBar()}<a class="btn" href="#import">+ Importuj wyciąg</a></div>
   <div class="tiles">
-    ${S.settings.balance?`<div class="tile acc"><div class="lbl">Na koncie</div><div class="val">${PLN.format(S.settings.balance.amount)}</div><div class="lbl small">stan na ${esc(S.settings.balance.at.slice(8,10)+"."+S.settings.balance.at.slice(5,7)+"."+S.settings.balance.at.slice(0,4)+", "+S.settings.balance.at.slice(11,16))}</div></div>`:""}
+    ${S.settings.balance?`<div class="tile acc"><div class="lbl">Na koncie</div><div class="val">${PLN.format(S.settings.balance.amount)}</div><div class="lbl small">stan na ${esc(S.settings.balance.at.slice(8,10)+"."+S.settings.balance.at.slice(5,7)+"."+S.settings.balance.at.slice(0,4)+", "+S.settings.balance.at.slice(11,16))}</div>${Object.entries(S.settings.bankBalances||{}).map(([n,v])=>`<div class="lbl small" style="display:flex;justify-content:space-between;gap:8px"><span>${esc(/agricole/i.test(n)?"Credit Agricole":n)}</span><b>${PLN.format(v)}</b></div>`).join("")}</div>`:""}
     <div class="tile"><div class="lbl">Wydatki</div><div class="val">${PLN0.format(st.spent)}</div></div>
     <div class="tile"><div class="lbl">Wpływy</div><div class="val">${PLN0.format(st.income)}</div></div>
     <div class="tile"><div class="lbl">Bilans miesiąca</div><div class="val" style="color:${bal>=0?"var(--good)":"var(--crit)"}">${bal>=0?"+":""}${PLN0.format(bal)}</div></div>
