@@ -135,7 +135,7 @@ async function sync(){
           for(const t of r.transactions||[]){
             if(t.status && t.status!=="BOOK") continue;
             const m = mapTx(t, acc, s.bank); if(!m || known.has(m.id)) continue;
-            if(acc.currency && acc.currency!=="PLN" || m.cur && m.cur!=="PLN") continue;
+            if(m.cur && m.cur!=="PLN") continue;
             known.add(m.id); state.txs.push(m); added++; n++;
           }
           ck = r.continuation_key;
