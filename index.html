@@ -749,7 +749,7 @@ function jarDetail(j){
   if(!items.length) return `<div class="jardet small muted">Brak transakcji w tej części w tym miesiącu.</div>`;
   const per={}; for(const t of items) per[t.cat]=(per[t.cat]||0)-t.amount;
   const cats=Object.entries(per).sort((a,b)=>b[1]-a[1]).map(([id,v])=>{ const c=catById(id); return `<div class="r">${ico(c.id,c.color)}<span class="g"><b>${esc(c.name)}</b></span><b class="num">${PLN.format(v)}</b></div>`; }).join("");
-  const txs=items.map(t=>{ const c=catById(t.cat); return `<div class="r small">${ico(c.id,c.color)}<span class="muted num">${t.date.slice(8,10)}.${t.date.slice(5,7)}</span><span class="g">${esc(t.cp||t.desc)}</span><span class="num ${t.amount>0?"plus":""}">${PLN.format(-t.amount)}</span></div>`; }).join("");
+  const txs=items.map(t=>{ const c=catById(t.cat); return `<div class="r small">${ico(c.id,c.color)}<span class="muted num">${t.date.slice(8,10)}.${t.date.slice(5,7)}</span><span class="g">${esc(t.cp||t.desc)}</span><span class="num ${t.amount>0?"plus":""}">${PLN.format(-t.amount)}</span><select data-act="setcat" data-id="${t.id}" aria-label="Kategoria" style="max-width:150px">${catOptions(t.cat)}</select></div>`; }).join("");
   return `<div class="jardet"><div class="small muted">Według kategorii</div>${cats}<div class="small muted" style="margin-top:8px">Wszystkie transakcje (${items.length})</div>${txs}</div>`;
 }
 function viewSplit(){
