@@ -478,6 +478,15 @@ async function bankSync(manual){
   S.settings.bankSeen = S.settings.bankSeen || [];
   const seen = new Set(S.settings.bankSeen), existing = new Set(allTx().map(t=>t.id));
   const touched = new Set(); let n = 0;
+  const dk = t => [t.date, (+t.amount).toFixed(2), norm(t.cp||""), norm(t.desc||"")].join("|");
+  const keep = {};
+  if(!S.settings.rebuilt1){
+    // jednorazowo: usuń wszystko z banku i wczytaj od nowa (zachowaj ręcznie ustawione kategorie)
+    for(const [ym,items] of Object.entries(S.months)){ const left=[]; for(const t of items){ if(t.src==="bank"){ if(t.manual) keep[dk(t)]=t.cat; } else left.push(t); } S.months[ym]=left; touched.add(ym); }
+    S.settings.bankSeen=[]; seen.clear(); existing.clear(); S.settings.rebuilt1=true;
+  }
+  const have = {}; for(const t of allTx()) if(t.src==="bank"){ const k=dk(t); have[k]=(have[k]||0)+1; }
+  const got = {};
   const rm = new Set(st.removed||[]);
   if(rm.size) for(const [ym,items] of Object.entries(S.months)){ const left=items.filter(t=>!(t.src==="bank" && rm.has(t.id))); if(left.length!==items.length){ S.months[ym]=left; touched.add(ym); } }
   for(const b of st.txs||[]){
@@ -486,7 +495,8 @@ async function bankSync(manual){
     seen.add(b.id); S.settings.bankSeen.push(b.id);
     if(existing.has(b.id)) continue;
     const t = {id:b.id, date:b.date, amount:b.amount, cp:b.cp, desc:b.desc, src:"bank"};
-    t.cat = categorize(t, S.settings);
+    const k = dk(t); got[k]=(got[k]||0)+1; if(got[k] <= (have[k]||0)) continue;
+    if(keep[k]){ t.cat = keep[k]; t.manual = true; } else t.cat = categorize(t, S.settings);
     const ym = t.date.slice(0,7);
     (S.months[ym] = S.months[ym]||[]).push(t); touched.add(ym); n++;
   }
