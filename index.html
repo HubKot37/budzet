@@ -478,7 +478,10 @@ async function bankSync(manual){
   S.settings.bankSeen = S.settings.bankSeen || [];
   const seen = new Set(S.settings.bankSeen), existing = new Set(allTx().map(t=>t.id));
   const touched = new Set(); let n = 0;
+  const rm = new Set(st.removed||[]);
+  if(rm.size) for(const [ym,items] of Object.entries(S.months)){ const left=items.filter(t=>!(t.src==="bank" && rm.has(t.id))); if(left.length!==items.length){ S.months[ym]=left; touched.add(ym); } }
   for(const b of st.txs||[]){
+    if(rm.has(b.id)) continue;
     if(seen.has(b.id)) continue;
     seen.add(b.id); S.settings.bankSeen.push(b.id);
     if(existing.has(b.id)) continue;

@@ -101,6 +101,7 @@ async function session(code){
 
 function hashId(s){ let h1=0xdeadbeef,h2=0x41c6ce57; for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677);} h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909); h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909); return (4294967296*(2097151&h2)+(h1>>>0)).toString(36); }
 
+function dupKey(t){ return [t.bank, t.date, t.amount.toFixed(2), (t.cp||"").toLowerCase().replace(/s+/g," ").trim(), (t.desc||"").toLowerCase().replace(/s+/g," ").trim()].join("|"); }
 function mapTx(t, acc, bank){
   const amt = parseFloat(t.transaction_amount?.amount);
   if(!isFinite(amt) || amt===0) return null;
@@ -119,6 +120,10 @@ async function sync(){
   need("EB_APP_ID","EB_PRIVATE_KEY","BANK_PASSPHRASE");
   const state = await load();
   if(!state.sessions.length){ await summary("Brak połączonych banków — najpierw uruchom akcję Bank z opcją `link`."); return; }
+  // jednorazowe sprzątanie powtórek (CA zmienia numer transakcji między pobraniami)
+  state.removed = state.removed || [];
+  const dedupNow = !state.dedup1;
+  if(!state.dedup1){ const seenK=new Set(); state.txs = state.txs.filter(t=>{ const k=dupKey(t); if(seenK.has(k)){ state.removed.push(t.id); return false; } seenK.add(k); return true; }); state.dedup1 = true; }
   const known = new Set(state.txs.map(t=>t.id)); let added = 0; const notes = [];
   const before = JSON.stringify(Object.values(state.balances).map(b=>b.amount)), notesBefore = JSON.stringify(state.notes||[]);
   const firstRun = state.sessions.some(s=>s.accounts.some(a=>!a.backfilled));
@@ -130,19 +135,23 @@ async function sync(){
       const tries = (acc.backfilled ? [from] : [89,60,30,14,7,0].map(d=>new Date(Date.now()-d*86400e3).toISOString().slice(0,10))).concat([""]);   // "" = bez daty (domyślny okres banku)   // pierwsze pobranie: jak najdłuższa historia, którą bank przyjmie
       let dateFrom = tries[0];
       try{
-        let ck = null, n = 0;
+        let ck = null, n = 0; const batch = [];
         do{
           let r;
           for(;;){ try{ r = await api("GET", `/accounts/${acc.uid}/transactions?${dateFrom?`date_from=${dateFrom}`:""}${ck?`&continuation_key=${encodeURIComponent(ck)}`:""}`); break; }
             catch(e){ const k=tries.indexOf(dateFrom); if(ck || e.status!==400 || k<0 || k>=tries.length-1) throw e; dateFrom=tries[k+1]; console.log(`${s.bank}: krótszy okres od ${dateFrom}`); } }
           for(const t of r.transactions||[]){
             if(t.status && t.status!=="BOOK") continue;
-            const m = mapTx(t, acc, s.bank); if(!m || known.has(m.id)) continue;
+            const m = mapTx(t, acc, s.bank); if(!m) continue;
             if(m.cur && m.cur!=="PLN") continue;
-            known.add(m.id); state.txs.push(m); added++; n++;
+            batch.push(m);
           }
           ck = r.continuation_key;
         } while(ck);
+        // ta sama data+kwota+opis: dodaj tylko tyle, ile jest ich więcej niż już zapisanych
+        const have = {}; for(const t of state.txs) if(t.bank===s.bank){ const k=dupKey(t); have[k]=(have[k]||0)+1; }
+        const got = {};
+        for(const m of batch){ const k=dupKey(m); got[k]=(got[k]||0)+1; if(known.has(m.id) || got[k] <= (have[k]||0)) continue; known.add(m.id); state.txs.push(m); added++; n++; }
         acc.synced = true; acc.backfilled = true;
         try{
           const b = (await api("GET", `/accounts/${acc.uid}/balances`)).balances||[];
@@ -156,10 +165,10 @@ async function sync(){
     }
   }
   const cut = new Date(Date.now()-400*86400e3).toISOString().slice(0,10);
-  state.txs = state.txs.filter(t=>t.date>=cut);
+  state.txs = state.txs.filter(t=>t.date>=cut); if(state.removed.length>3000) state.removed = state.removed.slice(-3000);
   state.notes = notes;
   const sameBal = JSON.stringify(Object.values(state.balances).map(b=>b.amount)) === before;
-  if(added || !sameBal || JSON.stringify(notes)!==notesBefore || firstRun) await store(state);
+  if(added || dedupNow || !sameBal || JSON.stringify(notes)!==notesBefore || firstRun) await store(state);
   await summary(`Nowe transakcje: ${added}.` + (notes.length ? "\n\n"+notes.join("\n\n") : ""));
 }
 
