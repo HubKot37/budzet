@@ -85,6 +85,11 @@ textarea{width:100%;resize:vertical}
 .catrow .name{display:flex;align-items:center;gap:8px;font-weight:500}
 .dot{width:10px;height:10px;border-radius:50%;flex:none}
 .ico{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;font-size:15px;line-height:1;flex:none}
+.split>*,.catlist,.catrow{min-width:0}
+.jardet{min-width:0;max-width:100%;box-sizing:border-box;overflow:hidden}
+.jardet .r>*{flex:none}.jardet .r .g{flex:1 1 0}
+.jardet select{width:140px;max-width:38%;flex:none}
+@media (max-width:600px){.jardet select{width:110px}.jardet .r{gap:6px}}
 .jarrow{cursor:pointer}.jarrow:hover{background:rgba(0,0,0,.03)}
 .jardet{grid-column:1 / -1;border-left:3px solid var(--line,#ddd);padding:6px 0 6px 10px;margin:2px 0 8px}
 .jardet .r{display:flex;align-items:center;gap:8px;padding:3px 0}.jardet .r .g{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -760,7 +765,7 @@ function jarDetail(j){
   if(!items.length) return `<div class="jardet small muted">Brak transakcji w tej części w tym miesiącu.</div>`;
   const per={}; for(const t of items) per[t.cat]=(per[t.cat]||0)-t.amount;
   const cats=Object.entries(per).sort((a,b)=>b[1]-a[1]).map(([id,v])=>{ const c=catById(id); return `<div class="r">${ico(c.id,c.color)}<span class="g"><b>${esc(c.name)}</b></span><b class="num">${PLN.format(v)}</b></div>`; }).join("");
-  const txs=items.map(t=>{ const c=catById(t.cat); return `<div class="r small">${ico(c.id,c.color)}<span class="muted num">${t.date.slice(8,10)}.${t.date.slice(5,7)}</span><span class="g">${esc(t.cp||t.desc)}</span><span class="num ${t.amount>0?"plus":""}">${PLN.format(-t.amount)}</span><select data-act="setcat" data-id="${t.id}" aria-label="Kategoria" style="max-width:150px">${catOptions(t.cat)}</select></div>`; }).join("");
+  const txs=items.map(t=>{ const c=catById(t.cat); return `<div class="r small">${ico(c.id,c.color)}<span class="muted num">${t.date.slice(8,10)}.${t.date.slice(5,7)}</span><span class="g">${esc(t.cp||t.desc)}</span><span class="num ${t.amount>0?"plus":""}">${PLN.format(-t.amount)}</span><select data-act="setcat" data-id="${t.id}" aria-label="Kategoria">${catOptions(t.cat)}</select></div>`; }).join("");
   return `<div class="jardet"><div class="small muted">Według kategorii</div>${cats}<div class="small muted" style="margin-top:8px">Wszystkie transakcje (${items.length})</div>${txs}</div>`;
 }
 function viewSplit(){
