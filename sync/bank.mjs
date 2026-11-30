@@ -121,13 +121,13 @@ async function sync(){
   if(!state.sessions.length){ await summary("Brak połączonych banków — najpierw uruchom akcję Bank z opcją `link`."); return; }
   const known = new Set(state.txs.map(t=>t.id)); let added = 0; const notes = [];
   const before = JSON.stringify(Object.values(state.balances).map(b=>b.amount)), notesBefore = JSON.stringify(state.notes||[]);
-  const firstRun = state.sessions.some(s=>s.accounts.some(a=>!a.synced));
+  const firstRun = state.sessions.some(s=>s.accounts.some(a=>!a.backfilled));
   const from = new Date(Date.now()-10*86400e3).toISOString().slice(0,10);
   for(const s of state.sessions){
     if(s.validUntil && new Date(s.validUntil) < new Date()){ notes.push(`⚠️ ${s.bank}: zgoda wygasła — połącz ponownie (link).`); continue; }
     if(s.validUntil && new Date(s.validUntil) < new Date(Date.now()+7*86400e3)) notes.push(`ℹ️ ${s.bank}: zgoda wygasa ${s.validUntil.slice(0,10)} — odnów ją.`);
     for(const acc of s.accounts){
-      const dateFrom = acc.synced ? from : s.since;   // pierwsze pobranie od dnia podłączenia (bez dublowania starych importów CSV)
+      const dateFrom = acc.backfilled ? from : new Date(Date.now()-89*86400e3).toISOString().slice(0,10);   // pierwsze pobranie: ostatnie ~90 dni
       try{
         let ck = null, n = 0;
         do{
@@ -140,7 +140,7 @@ async function sync(){
           }
           ck = r.continuation_key;
         } while(ck);
-        acc.synced = true;
+        acc.synced = true; acc.backfilled = true;
         try{
           const b = (await api("GET", `/accounts/${acc.uid}/balances`)).balances||[];
           const pick = ["ITAV","CLAV","ITBD","CLBD","XPCD"].map(k=>b.find(x=>x.balance_type===k)).find(Boolean) || b[0];

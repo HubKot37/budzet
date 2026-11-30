@@ -146,14 +146,13 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px}
       <a href="#przeglad" data-v="przeglad">Przegląd</a>
       <a href="#podzial" data-v="podzial">Podział</a>
       <a href="#transakcje" data-v="transakcje">Transakcje</a>
-      <a href="#import" data-v="import">Import</a>
+      <a href="#import" data-v="import">Bank</a>
       <a href="#kategorie" data-v="kategorie">Kategorie</a>
     </nav>
   </div>
 </header>
 <main id="app"></main>
 <div id="modal" class="modal hide" role="dialog" aria-modal="true"></div>
-<input type="file" id="file" accept=".csv,.txt,text/csv" class="hide">
 <input type="file" id="bfile" accept=".json,application/json" class="hide">
 
 <script>
@@ -413,7 +412,7 @@ function writeLocal(){
     localStorage.setItem(LS_KEY, JSON.stringify({settings:S.settings, months, savedAt:new Date().toISOString()}));
     if(S.err && S.err.startsWith("Nie udało się zapisać")){ S.err=""; render(); }
   }catch(e){
-    S.err = "Nie udało się zapisać danych w telefonie (brak miejsca?). Zrób kopię zapasową w zakładce Import.";
+    S.err = "Nie udało się zapisać danych w telefonie (brak miejsca?). Zrób kopię zapasową w zakładce Bank.";
     render();
   }
 }
@@ -524,6 +523,7 @@ function start(){
     S.settings = mergeSettings(data.settings); S.months = data.months||{}; S.demo = false;
     S.month = allMonths().slice(-1)[0]||null;
     applyMigration();
+    dropCSV();
   } else enterDemo();
   S.loaded = true;
   try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
@@ -562,7 +562,7 @@ function mergeSettings(s){
     recat = true;
   }
   const sp = Object.assign(defaultSplit(), s.split||{}); sp.pct = Object.assign(defaultSplit().pct, (s.split&&s.split.pct)||{});
-  const out = { v:4, cats, learned: s.learned||{}, mappings: s.mappings||{}, imports: s.imports||[], balance: s.balance||null, split: sp };
+  const out = { ...s, v:4, cats, learned: s.learned||{}, mappings: s.mappings||{}, imports: s.imports||[], balance: s.balance||null, split: sp };
   if(recat) out._recat = true;
   return out;
 }
@@ -612,7 +612,7 @@ function render(){
   if(!S.settings){ app.innerHTML = `<div class="card"><p class="muted">${S.err?esc(S.err):"Wczytuję dane…"}</p></div>`; return; }
   let h = "";
   if(S.err) h += `<div class="banner warn">${esc(S.err)}</div>`;
-  if(S.demo) h += `<div class="banner">To są <b>przykładowe dane</b>, żebyś zobaczył jak to działa. Zaimportuj wyciąg CSV z banku w zakładce <a href="#import">Import z banku</a>, a przykłady znikną.</div>`;
+  if(S.demo) h += `<div class="banner">To są <b>przykładowe dane</b>, żebyś zobaczył jak to działa. Połącz bank w zakładce <a href="#import">Bank</a>, a przykłady znikną, gdy przyjdą pierwsze transakcje.</div>`;
   if(S.view==="przeglad") h += viewOverview();
   if(S.view==="podzial") h += viewSplit();
   if(S.view==="transakcje") h += viewTx();
@@ -649,7 +649,7 @@ function donut(per, total, label, look){
 }
 
 function viewOverview(){
-  if(!S.month) return `<div class="card"><h2>Brak transakcji</h2><p class="muted">Zaimportuj wyciąg z banku, żeby zobaczyć podsumowanie.</p><div><a class="btn primary" href="#import">Importuj wyciąg CSV</a></div></div>`;
+  if(!S.month) return `<div class="card"><h2>Brak transakcji</h2><p class="muted">Transakcje pojawią się tu same, gdy przyjdą z banku.</p><div><button class="btn primary" data-act="banksync">Pobierz z banku</button></div></div>`;
   const st = monthStats(S.month);
   const bal = st.income - st.spent;
   const ent = Object.entries(st.per).filter(([,v])=>Math.abs(v)>0.004).sort((a,b)=>b[1]-a[1]);
@@ -674,7 +674,7 @@ function viewOverview(){
   const tot = ms.map(m=>monthStats(m).spent); const tmax = Math.max(1,...tot);
   const trend = ms.length>1 ? `<div class="card"><h2>Wydatki w ostatnich miesiącach</h2><div class="trend">${ms.map((m,i)=>`<div class="col ${m===S.month?"on":""}" data-act="gomonth" data-m="${m}" title="${esc(monthName(m))}"><b class="num">${PLN0.format(tot[i])}</b><i style="height:${Math.max(2,tot[i]/tmax*80)}px"></i><span>${esc(monthShort(m))}</span></div>`).join("")}</div></div>` : "";
   return `
-  <div class="row spread">${monthBar()}<a class="btn" href="#import">+ Importuj wyciąg</a></div>
+  <div class="row spread">${monthBar()}<button class="btn" data-act="banksync">Pobierz z banku</button></div>
   <div class="tiles">
     ${S.settings.balance?`<div class="tile acc"><div class="lbl">Na koncie</div><div class="val">${PLN.format(S.settings.balance.amount)}</div><div class="lbl small">stan na ${esc(S.settings.balance.at.slice(8,10)+"."+S.settings.balance.at.slice(5,7)+"."+S.settings.balance.at.slice(0,4)+", "+S.settings.balance.at.slice(11,16))}</div>${Object.entries(S.settings.bankBalances||{}).map(([n,v])=>`<div class="lbl small" style="display:flex;justify-content:space-between;gap:8px"><span>${esc(/agricole/i.test(n)?"Credit Agricole":n)}</span><b>${PLN.format(v)}</b></div>`).join("")}</div>`:""}
     <div class="tile"><div class="lbl">Wydatki</div><div class="val">${PLN0.format(st.spent)}</div></div>
@@ -831,30 +831,23 @@ function viewTx(){
 }
 
 function viewImport(){
-  let h = `<div class="card">
-    <h2>Import wyciągu z banku</h2>
-    <ol class="steps small">
-      <li>Zaloguj się do bankowości Credit Agricole (CA24) na komputerze.</li>
-      <li>Otwórz historię rachunku i ustaw zakres dat (np. ostatni miesiąc).</li>
-      <li>Wybierz eksport / pobranie historii w formacie <b>CSV</b> i zapisz plik.</li>
-      <li>Wrzuć plik tutaj (na iPhonie wybierzesz go z aplikacji Pliki). Transakcje, które już są, zostaną pominięte, więc możesz importować nakładające się okresy.</li>
-    </ol>
-    <div class="drop" id="drop">
-      <b>Upuść plik CSV tutaj</b>
-      <span class="muted small">albo</span>
-      <button class="btn primary" data-act="pick">Wybierz plik z dysku</button>
-    </div>
-  </div>`;
-  if(S.imp) h += viewMapping();
-  h += viewBank();
+  let h = viewBank();
   h += `<div class="card">
     <h2>Kopia zapasowa</h2>
-    <p class="muted small">Dane są tylko w tym telefonie. Co jakiś czas zapisz kopię do aplikacji Pliki (np. na iCloud Drive), żeby nie stracić historii przy zmianie telefonu.</p>
+    <p class="muted small">Ustawienia i historia są w tym telefonie. Co jakiś czas zapisz kopię do aplikacji Pliki, żeby nie stracić kategorii przy zmianie telefonu.</p>
     <div class="row"><button class="btn primary" data-act="backup">Zapisz kopię</button><button class="btn" data-act="restore">Wczytaj kopię</button></div>
   </div>`;
-  const imps = (S.settings.imports||[]).slice().reverse();
-  if(imps.length) h += `<div class="card"><h2>Historia importów</h2>${imps.map(i=>`<div class="row spread small"><span>${esc(i.file)} · ${i.count} transakcji · ${new Date(i.at).toLocaleDateString("pl-PL")}</span><button class="btn ghost" data-act="delimp" data-id="${i.id}">Cofnij import</button></div>`).join("")}</div>`;
   return h;
+}
+function dropCSV(){
+  if(S.settings.csvDropped) return;
+  try{ localStorage.setItem("budzet-kopia-przed-usunieciem-csv", JSON.stringify({app:"budzet-domowy", v:1, settings:S.settings, months:S.months, savedAt:new Date().toISOString()})); }catch(e){}
+  let n=0;
+  for(const [ym,items] of Object.entries(S.months)){ const left=items.filter(t=>t.src==="bank"||t.manual); n+=items.length-left.length; S.months[ym]=left; saveMonth(ym); }
+  S.settings.imports=[]; S.settings.mappings={}; S.settings.csvDropped=true;
+  if(!allTx().some(t=>t.src==="bank")) S.settings.balance=null;
+  S.month = allMonths().slice(-1)[0]||null;
+  save("settings");
 }
 function viewMapping(){
   const I = S.imp; const m = I.map;
