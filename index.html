@@ -176,6 +176,7 @@ const DEFAULT_CATS = [
   {id:"transport", name:"Transport", color:"#4a90a4", type:"expense", kw:["pkp","intercity","koleo","polregio","jakdojade","mpk","ztm","bolt","uber","freenow","flixbus","skycash","mobilet","ryanair","wizz air","lot polish"]},
   {id:"ubezpieczenia", name:"Ubezpieczenia", color:"#5d7a8c", type:"expense", kw:["pzu","warta","allianz","hestia","ergo hestia","generali","link4","uniqa","compensa","aviva","nationale-nederlanden","ubezpieczenie","polisa"]},
   {id:"kredyty", name:"Kredyty i raty", color:"#a0522d", type:"expense", kw:["rata","raty","kredyt","pożyczka","leasing","spłata"]},
+  {id:"dlugi", name:"Długi", color:"#8b3a3a", type:"expense", kw:["windykacja","komornik","egzekucja","zwrot długu","spłata długu"]},
   {id:"podatki", name:"Podatki i ZUS", color:"#7f8c8d", type:"expense", kw:["zus","urząd skarbowy","mikrorachunek","podatek","pit","vat"]},
   {id:"gotowka", name:"Wypłaty gotówki", color:"#95a5a6", type:"expense", kw:["bankomat","atm","wypłata gotówki","wypłata z bankomatu"]},
   {id:"osoby", name:"Przelewy do osób", color:"#c4708f", type:"expense", kw:["przelew na telefon"]},
@@ -188,7 +189,7 @@ const DEFAULT_CATS = [
   {id:"przychody", name:"Wpływy", color:"#2f7d4f", type:"income", kw:[]}
 ];
 const JAR_DEFAULT = {paliwo:"potrzeby",spozywcze:"potrzeby",dom:"potrzeby",telefon:"potrzeby",auto:"potrzeby",warsztat:"potrzeby",zdrowie:"potrzeby",higiena:"potrzeby",transport:"potrzeby",ubezpieczenia:"potrzeby",podatki:"potrzeby",bank:"potrzeby",
-  miasto:"luz",rozrywka:"luz",zakupy:"luz", kredyty:"dlugi", inwestycje:"inwestycje", przelewy:"oszczednosci", cel:"cel"};
+  miasto:"luz",rozrywka:"luz",zakupy:"luz", kredyty:"dlugi", dlugi:"dlugi", inwestycje:"inwestycje", przelewy:"oszczednosci", cel:"cel"};
 DEFAULT_CATS.forEach(c=>{ c.jar = JAR_DEFAULT[c.id]||""; });
 function defaultSplit(){ return {pct:{potrzeby:55,inwestycje:15,oszczednosci:15,luz:7.5,piaty:7.5}, hasDebt:false, goalName:"", goalTarget:0}; }
 function defaultSettings(){ return {v:4, cats: JSON.parse(JSON.stringify(DEFAULT_CATS)).map(c=>({...c,budget:0})), learned:{}, mappings:{}, imports:[], split: defaultSplit()}; }
@@ -566,6 +567,7 @@ function mergeSettings(s){
     for(const c of cats) if(c.jar===undefined) c.jar = JAR_DEFAULT[c.id]||"";
     recat = true;
   }
+  if(!cats.some(c=>c.id==="dlugi")){ const w=JSON.parse(JSON.stringify(d.cats.find(c=>c.id==="dlugi"))); const at=cats.findIndex(c=>c.id==="kredyty"); cats.splice(at<0?cats.length:at+1,0,w); recat = true; }
   if(!cats.some(c=>c.id==="wyplata")){ const w=JSON.parse(JSON.stringify(d.cats.find(c=>c.id==="wyplata"))); const at=cats.findIndex(c=>c.id==="przychody"); cats.splice(at<0?cats.length:at,0,w); const p=cats.find(c=>c.id==="przychody"); if(p) p.kw=(p.kw||[]).filter(k=>!["wynagrodzenie","pensja","wypłata","premia"].includes(k)); recat = true; }
   const sp = Object.assign(defaultSplit(), s.split||{}); sp.pct = Object.assign(defaultSplit().pct, (s.split&&s.split.pct)||{});
   const out = { ...s, v:4, cats, learned: s.learned||{}, mappings: s.mappings||{}, imports: s.imports||[], balance: s.balance||null, split: sp };
