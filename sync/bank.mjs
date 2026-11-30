@@ -127,11 +127,14 @@ async function sync(){
     if(s.validUntil && new Date(s.validUntil) < new Date()){ notes.push(`⚠️ ${s.bank}: zgoda wygasła — połącz ponownie (link).`); continue; }
     if(s.validUntil && new Date(s.validUntil) < new Date(Date.now()+7*86400e3)) notes.push(`ℹ️ ${s.bank}: zgoda wygasa ${s.validUntil.slice(0,10)} — odnów ją.`);
     for(const acc of s.accounts){
-      const dateFrom = acc.backfilled ? from : new Date(Date.now()-89*86400e3).toISOString().slice(0,10);   // pierwsze pobranie: ostatnie ~90 dni
+      const tries = acc.backfilled ? [from] : [89,60,30,14,7,0].map(d=>new Date(Date.now()-d*86400e3).toISOString().slice(0,10));   // pierwsze pobranie: jak najdłuższa historia, którą bank przyjmie
+      let dateFrom = tries[0];
       try{
         let ck = null, n = 0;
         do{
-          const r = await api("GET", `/accounts/${acc.uid}/transactions?date_from=${dateFrom}${ck?`&continuation_key=${encodeURIComponent(ck)}`:""}`);
+          let r;
+          for(;;){ try{ r = await api("GET", `/accounts/${acc.uid}/transactions?date_from=${dateFrom}${ck?`&continuation_key=${encodeURIComponent(ck)}`:""}`); break; }
+            catch(e){ const k=tries.indexOf(dateFrom); if(ck || e.status!==400 || k<0 || k>=tries.length-1) throw e; dateFrom=tries[k+1]; console.log(`${s.bank}: krótszy okres od ${dateFrom}`); } }
           for(const t of r.transactions||[]){
             if(t.status && t.status!=="BOOK") continue;
             const m = mapTx(t, acc, s.bank); if(!m || known.has(m.id)) continue;
