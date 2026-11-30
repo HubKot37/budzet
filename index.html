@@ -501,9 +501,10 @@ async function bankSync(manual){
     (S.months[ym] = S.months[ym]||[]).push(t); touched.add(ym); n++;
   }
   if(S.settings.bankSeen.length>5000) S.settings.bankSeen = S.settings.bankSeen.slice(-5000);
-  const bals = Object.values(st.balances||{});
+  const actU = new Set((st.sessions||[]).flatMap(x=>(x.accounts||[]).map(a=>a.uid)));
+  const bals = Object.entries(st.balances||{}).filter(([u])=>actU.has(u)).map(([,v])=>v);
   if(bals.length){ const at = bals.map(b=>b.at).sort().slice(-1)[0].replace("T"," ").slice(0,19); S.settings.balance = {amount: Math.round(bals.reduce((s,b)=>s+b.amount,0)*100)/100, at}; }
-  { const own={}; for(const se of st.sessions||[]) for(const ac of se.accounts||[]) own[ac.uid]=se.bank; const per={}; for(const [uid,bl] of Object.entries(st.balances||{})){ const n=own[uid]||"Inne"; per[n]=Math.round(((per[n]||0)+bl.amount)*100)/100; } S.settings.bankBalances=per; }
+  { const own={}; for(const se of st.sessions||[]) for(const ac of se.accounts||[]) own[ac.uid]=se.bank; const per={}; for(const [uid,bl] of Object.entries(st.balances||{})){ if(!own[uid]) continue; const n=own[uid]||"Inne"; per[n]=Math.round(((per[n]||0)+bl.amount)*100)/100; } S.settings.bankBalances=per; }
   S.settings.bankLast = st.updatedAt;
   S.bank = {ok:true, updatedAt:st.updatedAt, notes:st.notes||[], sessions:(st.sessions||[]).map(s=>({bank:s.bank, validUntil:s.validUntil, n:s.accounts.length})), added:n};
   save("settings"); touched.forEach(saveMonth);

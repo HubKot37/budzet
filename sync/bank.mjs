@@ -166,6 +166,7 @@ async function sync(){
   }
   const cut = new Date(Date.now()-400*86400e3).toISOString().slice(0,10);
   state.txs = state.txs.filter(t=>t.date>=cut); if(state.removed.length>3000) state.removed = state.removed.slice(-3000);
+  { const act=new Set(state.sessions.flatMap(x=>x.accounts.map(a=>a.uid))); for(const u of Object.keys(state.balances)) if(!act.has(u)) delete state.balances[u]; }
   state.notes = notes;
   const sameBal = JSON.stringify(Object.values(state.balances).map(b=>b.amount)) === before;
   if(added || dedupNow || !sameBal || JSON.stringify(notes)!==notesBefore || firstRun) await store(state);
