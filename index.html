@@ -84,6 +84,10 @@ textarea{width:100%;resize:vertical}
 .catrow:hover{background:var(--bg)}
 .catrow .name{display:flex;align-items:center;gap:8px;font-weight:500}
 .dot{width:10px;height:10px;border-radius:50%;flex:none}
+.ico{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;font-size:15px;line-height:1;flex:none}
+.jarrow{cursor:pointer}.jarrow:hover{background:rgba(0,0,0,.03)}
+.jardet{grid-column:1 / -1;border-left:3px solid var(--line,#ddd);padding:6px 0 6px 10px;margin:2px 0 8px}
+.jardet .r{display:flex;align-items:center;gap:8px;padding:3px 0}.jardet .r .g{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bar{grid-column:1 / -1;height:8px;background:var(--bg);border-radius:4px;overflow:hidden;position:relative}
 .bar i{display:block;height:100%;border-radius:4px}
 .chip{font-size:12px;padding:1px 8px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
@@ -667,7 +671,7 @@ function viewOverview(){
       else chip = `<span class="chip good">zostało ${PLN0.format(b-v)}</span>`;
     }
     return `<div class="catrow" data-act="opencat" data-id="${c.id}" role="button" tabindex="0">
-      <span class="name"><span class="dot" style="background:${c.color}"></span>${esc(c.name)} ${chip}</span>
+      <span class="name">${ico(c.id,c.color)}${esc(c.name)} ${chip}</span>
       <span class="num">${PLN.format(v)} <span class="muted small">${st.spent>0?Math.round(v/st.spent*100):0}%</span></span>
       <div class="bar"><i style="width:${Math.max(0,pct)}%;background:${b>0&&v>b?"var(--crit)":c.color}"></i></div>
     </div>`;
@@ -699,7 +703,7 @@ function transferCard(st){
   const pos = Object.fromEntries(ent.filter(([,v])=>v>0));
   const total = Object.values(pos).reduce((a,v)=>a+v,0);
   const rows = ent.map(([id,v])=>{ const c=catById(id); return `<div class="catrow" data-act="opencat" data-id="${c.id}" role="button" tabindex="0">
-      <span class="name"><span class="dot" style="background:${c.color}"></span>${esc(c.name)}</span>
+      <span class="name">${ico(c.id,c.color)}${esc(c.name)}</span>
       <span class="num"><span class="muted small">${v>0?"wpłaty":"wypłaty"}</span> ${PLN.format(Math.abs(v))}</span>
       ${v>0&&total>0?`<div class="bar"><i style="width:${v/total*100}%;background:${c.color}"></i></div>`:""}</div>`; }).join("");
   return `<div class="card">
@@ -710,6 +714,8 @@ function transferCard(st){
 }
 
 const JAR_OPTS = [["","— nie liczy się do podziału —"],["potrzeby","Najpotrzebniejsze"],["inwestycje","Inwestycje"],["oszczednosci","Oszczędności"],["luz","Na luzie"],["dlugi","Długi"],["cel","Bliski cel"]];
+const ICONS={paliwo:"⛽",spozywcze:"🛒",dom:"🏠",telefon:"📱",auto:"🚗",warsztat:"🔧",miasto:"🍔",zdrowie:"💊",higiena:"🧴",zakupy:"🛍️",rozrywka:"🎮",transport:"🚌",ubezpieczenia:"🛡️",kredyty:"💳",podatki:"🧾",gotowka:"🏧",osoby:"👥",bank:"🏦",inne:"❓",przelewy:"🐷",inwestycje:"📈",cel:"🎯",wyplata:"💼",przychody:"💰",potrzeby:"🧺",oszczednosci:"🐷",luz:"🎉",dlugi:"⛓️",piaty:"🎯"};
+function ico(id,color){ return `<span class="ico" style="background:${color}26">${ICONS[id]||"🏷️"}</span>`; }
 function jarList(){
   const sp = S.settings.split || defaultSplit(); const p = sp.pct;
   return [
@@ -732,6 +738,14 @@ function splitStats(ym){
     else if(c.type==="expense"){ un -= t.amount; unCats[c.id] = (unCats[c.id]||0) - t.amount; }
   }
   return {jars, incomes, income, act, un, unCats};
+}
+function jarDetail(j){
+  const items=(S.months[S.month]||[]).filter(t=>{ const c=catById(t.cat); return c.type!=="income" && c.jar===j.id; }).sort((a,b)=>a.amount-b.amount);
+  if(!items.length) return `<div class="jardet small muted">Brak transakcji w tej części w tym miesiącu.</div>`;
+  const per={}; for(const t of items) per[t.cat]=(per[t.cat]||0)-t.amount;
+  const cats=Object.entries(per).sort((a,b)=>b[1]-a[1]).map(([id,v])=>{ const c=catById(id); return `<div class="r">${ico(c.id,c.color)}<span class="g"><b>${esc(c.name)}</b></span><b class="num">${PLN.format(v)}</b></div>`; }).join("");
+  const txs=items.map(t=>{ const c=catById(t.cat); return `<div class="r small">${ico(c.id,c.color)}<span class="muted num">${t.date.slice(8,10)}.${t.date.slice(5,7)}</span><span class="g">${esc(t.cp||t.desc)}</span><span class="num ${t.amount>0?"plus":""}">${PLN.format(-t.amount)}</span></div>`; }).join("");
+  return `<div class="jardet"><div class="small muted">Według kategorii</div>${cats}<div class="small muted" style="margin-top:8px">Wszystkie transakcje (${items.length})</div>${txs}</div>`;
 }
 function viewSplit(){
   const sp = S.settings.split; const jars = jarList();
@@ -761,12 +775,13 @@ function viewSplit(){
       if(j.save) chip = a >= alloc-0.005 ? `<span class="chip good">odłożone w całości</span>` : `<span class="chip warn">brakuje ${PLN.format(alloc-a)}</span>`;
       else chip = a > alloc+0.005 ? `<span class="chip crit">ponad plan o ${PLN.format(a-alloc)}</span>` : a > alloc*0.8 ? `<span class="chip warn">zostało ${PLN.format(alloc-a)}</span>` : `<span class="chip good">zostało ${PLN.format(alloc-a)}</span>`;
       const w = alloc>0 ? Math.min(100, Math.max(0,a)/alloc*100) : 0;
-      return `<div class="catrow" style="cursor:default">
-        <span class="name"><span class="dot" style="background:${j.color}"></span>${esc(j.name)} <span class="muted small">${String(j.pct).replace(".",",")}%</span></span>
+      const open = S.jarOpen===j.id;
+      return `<div class="catrow jarrow" data-act="openjar" data-id="${j.id}" role="button" aria-expanded="${open}">
+        <span class="name">${ico(j.id,j.color)}${esc(j.name)} <span class="muted small">${String(j.pct).replace(".",",")}%</span></span>
         <span class="num"><b>${PLN.format(alloc)}</b></span>
         <div class="bar"><i style="width:${w}%;background:${!j.save&&a>alloc?"var(--crit)":j.color}"></i></div>
-        <span class="small muted" style="grid-column:1 / -1">${esc(j.hint)} · ${j.save?"odłożone":"wydane"} ${PLN.format(a)} ${chip}</span>
-      </div>`;
+        <span class="small muted" style="grid-column:1 / -1">${esc(j.hint)} · ${j.save?"odłożone":"wydane"} ${PLN.format(a)} ${chip} <span class="muted">${open?"▲ zwiń":"▼ na co poszło"}</span></span>
+      </div>${open?jarDetail(j):""}`;
     }).join("");
     const unList = Object.entries(st.unCats).filter(([,v])=>Math.abs(v)>0.004).sort((a,b)=>b[1]-a[1]).map(([id,v])=>`${esc(catById(id).name)} ${PLN.format(v)}`).join(", ");
     main = `<div class="card">
@@ -825,7 +840,7 @@ function viewTx(){
         <div class="d num">${t.date.slice(8,10)}.${t.date.slice(5,7)}</div>
         <div class="t"><div class="cp">${esc(t.cp||t.desc)}</div>${t.cp&&t.desc?`<div class="ds">${esc(t.desc)}</div>`:""}</div>
         <div class="a num ${t.amount>0?"plus":""}">${t.amount>0?"+":""}${PLN.format(t.amount)}</div>
-        <div class="ctl"><span class="dot" style="background:${c.color}"></span><select data-act="setcat" data-id="${t.id}" aria-label="Kategoria">${catOptions(t.cat)}</select>
+        <div class="ctl">${ico(c.id,c.color)}<select data-act="setcat" data-id="${t.id}" aria-label="Kategoria">${catOptions(t.cat)}</select>
         ${t.manual?`<span class="muted small">ustawione ręcznie</span>`:""}
         <button class="btn ghost small" data-act="deltx" data-id="${t.id}" aria-label="Usuń transakcję">Usuń</button></div>
       </div>`;}).join("") || `<p class="muted">Brak transakcji dla tego filtra.</p>`}</div>
@@ -857,7 +872,7 @@ function viewMapping(){
   const {txs, skipped, balance} = buildTxs(I.rows, m);
   const existing = new Set(allTx().map(t=>t.id));
   const fresh = S.demo ? txs : txs.filter(t=>!existing.has(t.id));
-  const prev = txs.slice(0,8).map(t=>{ const c=catById(categorize(t,S.settings)); return `<tr><td class="num">${t.date}</td><td>${esc((t.cp||t.desc).slice(0,48))}</td><td class="r num">${PLN.format(t.amount)}</td><td><span class="dot" style="display:inline-block;background:${c.color}"></span> ${esc(c.name)}</td></tr>`; }).join("");
+  const prev = txs.slice(0,8).map(t=>{ const c=catById(categorize(t,S.settings)); return `<tr><td class="num">${t.date}</td><td>${esc((t.cp||t.desc).slice(0,48))}</td><td class="r num">${PLN.format(t.amount)}</td><td>${ico(c.id,c.color)} ${esc(c.name)}</td></tr>`; }).join("");
   return `<div class="card">
     <div class="row spread"><h2>${esc(I.name)}</h2><button class="btn ghost" data-act="cancelimp">Anuluj</button></div>
     ${m.preset==="ca"?`<div class="row spread"><span class="small">Rozpoznałem format <b>Credit Agricole</b> – kolumny są ustawione automatycznie.</span><button class="btn ghost small" data-act="manualmap">Ustaw ręcznie</button></div>`:`
@@ -947,6 +962,7 @@ document.addEventListener("click", e=>{
   if(a==="opencat"){ S.cat = el.dataset.id; S.q=""; location.hash = "transakcje"; }
   if(a==="showinne"){ S.cat = "inne"; S.q=""; location.hash = "transakcje"; }
   if(a==="pick") $("#file").click();
+  if(a==="openjar"){ S.jarOpen = S.jarOpen===el.dataset.id ? null : el.dataset.id; render(); }
   if(a==="backup") downloadBackup();
   if(a==="bankpass"){ const v=($("#bankpass").value||"").trim(); if(!v) return; localStorage.setItem(BANK_PASS_KEY, v); bankSync(true); }
   if(a==="banksync") bankSync(true);
