@@ -10,7 +10,9 @@ import { readFile, writeFile, mkdir, appendFile } from "node:fs/promises";
 
 const API = "https://api.enablebanking.com";
 const FILE = "data/bank.enc.json";
-const { EB_APP_ID, EB_PRIVATE_KEY, BANK_PASSPHRASE, REDIRECT_URL } = process.env;
+const { EB_APP_ID, EB_PRIVATE_KEY, BANK_PASSPHRASE } = process.env;
+const REPO = process.env.GITHUB_REPOSITORY || "";
+const REDIRECT_URL = process.env.REDIRECT_URL || (REPO ? `https://${REPO.split("/")[0].toLowerCase()}.github.io/${REPO.split("/")[1]}/` : "");
 const subtle = webcrypto.subtle;
 const b64 = b => Buffer.from(b).toString("base64");
 const unb64 = s => new Uint8Array(Buffer.from(s, "base64"));
@@ -49,6 +51,7 @@ async function keyFrom(pass, salt){
 }
 async function load(){
   let raw; try{ raw = JSON.parse(await readFile(FILE, "utf8")); }catch{ return {sessions:[], txs:[], balances:{}}; }
+  if(REPO && (raw.repo || "HubKot37/budzet").toLowerCase() !== REPO.toLowerCase()) return {sessions:[], txs:[], balances:{}};   // plik skopiowany z cudzego repo
   const key = await keyFrom(BANK_PASSPHRASE, unb64(raw.salt));
   try{
     const pt = await subtle.decrypt({name:"AES-GCM", iv:unb64(raw.iv)}, key, unb64(raw.data));
@@ -60,7 +63,7 @@ async function store(state){
   const salt = webcrypto.getRandomValues(new Uint8Array(16)), iv = webcrypto.getRandomValues(new Uint8Array(12));
   const ct = await subtle.encrypt({name:"AES-GCM", iv}, await keyFrom(BANK_PASSPHRASE, salt), new TextEncoder().encode(JSON.stringify(state)));
   await mkdir("data", {recursive:true});
-  await writeFile(FILE, JSON.stringify({app:"budzet-bank", v:1, salt:b64(salt), iv:b64(iv), data:b64(ct), updatedAt:state.updatedAt}) + "\n");
+  await writeFile(FILE, JSON.stringify({app:"budzet-bank", v:1, repo:REPO, salt:b64(salt), iv:b64(iv), data:b64(ct), updatedAt:state.updatedAt}) + "\n");
 }
 async function summary(md){ console.log(md); if(process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, md+"\n"); }
 
@@ -83,7 +86,7 @@ async function link(q, country){
     access:{valid_until:new Date(Date.now()+days*86400e3).toISOString()},
     aspsp:{name:bank.name, country:bank.country}, state:"budzet-"+Date.now(), redirect_url:REDIRECT_URL, psu_type:"personal"
   });
-  await summary(`### Logowanie do: ${bank.name} (${bank.country})\n\nZgoda na ${days} dni. Otwórz link, zaloguj się w banku i zatwierdź dostęp:\n\n**${r.url}**\n\nPo powrocie do aplikacji skopiuj pokazany kod i uruchom akcję **Bank** z opcją \`session\`.`);
+  await summary(`### Logowanie do: ${bank.name} (${bank.country})\n\nAdres powrotu (musi być taki sam w Enable Banking): ${REDIRECT_URL}\n\nZgoda na ${days} dni. Otwórz link, zaloguj się w banku i zatwierdź dostęp:\n\n**${r.url}**\n\nPo powrocie do aplikacji skopiuj pokazany kod i uruchom akcję **Bank** z opcją \`session\`.`);
 }
 
 async function session(code){

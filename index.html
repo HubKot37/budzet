@@ -190,7 +190,7 @@ const DEFAULT_CATS = [
   {id:"przelewy", name:"Oszczędności i przelewy własne", color:"#7d8ea3", type:"transfer", kw:["przelew własny","przelew wewnętrzny","przelew w ramach konta","między rachunkami","na rachunek własny","rachunku oszczędnościowego","konto oszczędnościowe","oszczędności","lokata","revolut"]},
   {id:"inwestycje", name:"Inwestycje", color:"#3a8fb7", type:"transfer", kw:["xtb","obligacje","etoro","trading212"]},
   {id:"cel", name:"Odłożone na bliski cel", color:"#c08a1e", type:"transfer", kw:[]},
-  {id:"wyplata", name:"Wypłata", color:"#1f6b3f", type:"income", kw:["ks service","dp world","wynagrodzenie","pensja","premia"]},
+  {id:"wyplata", name:"Wypłata", color:"#1f6b3f", type:"income", kw:["wynagrodzenie","pensja","premia"]},
   {id:"przychody", name:"Wpływy", color:"#2f7d4f", type:"income", kw:[]}
 ];
 const JAR_DEFAULT = {paliwo:"potrzeby",spozywcze:"potrzeby",dom:"potrzeby",telefon:"potrzeby",auto:"potrzeby",warsztat:"potrzeby",zdrowie:"potrzeby",higiena:"potrzeby",transport:"potrzeby",ubezpieczenia:"potrzeby",podatki:"potrzeby",bank:"potrzeby",
@@ -524,6 +524,7 @@ function viewBank(){
   if(S.bankCode) h += `<div class="banner">Bank zwrócił kod logowania. Skopiuj go i wklej w GitHub → Actions → <b>Bank</b> → Run workflow (akcja <b>session</b>):<br><code style="word-break:break-all">${esc(S.bankCode)}</code><br><button class="btn primary small" data-act="copycode">Kopiuj kod</button></div>`;
   if(!has){
     h += `<p class="muted small">Wpisz hasło, które ustawiłeś jako sekret <b>BANK_PASSPHRASE</b> na GitHubie. Zapisze się tylko w tym telefonie.</p>
+      <p class="muted small">Konfigurujesz pierwszy raz? Instrukcja: plik <b>BANK.md</b> w repozytorium. Twój adres powrotu do Enable Banking: <code>${esc(location.origin+location.pathname)}</code></p>
       <div class="row"><input id="bankpass" type="password" autocomplete="off" placeholder="Hasło do danych z banku"><button class="btn primary" data-act="bankpass">Połącz</button></div>`;
   } else {
     if(B.err) h += `<div class="banner warn">${esc(B.err)}</div>`;

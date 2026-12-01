@@ -33,7 +33,7 @@ jobs:
           EB_APP_ID: ${{ secrets.EB_APP_ID }}
           EB_PRIVATE_KEY: ${{ secrets.EB_PRIVATE_KEY }}
           BANK_PASSPHRASE: ${{ secrets.BANK_PASSPHRASE }}
-          REDIRECT_URL: ${{ vars.REDIRECT_URL || 'https://hubkot37.github.io/budzet/' }}
+          REDIRECT_URL: ${{ vars.REDIRECT_URL }}
           ACTION: ${{ inputs.action || 'sync' }}
           VALUE: ${{ inputs.value }}
           COUNTRY: ${{ inputs.country }}
