@@ -487,7 +487,8 @@ const $ = s => document.querySelector(s);
 const monthName = ym => { const [y,m]=ym.split("-").map(Number); const s=new Date(y,m-1,1).toLocaleDateString("pl-PL",{month:"long",year:"numeric"}); return s.charAt(0).toUpperCase()+s.slice(1); };
 const monthShort = ym => { const [y,m]=ym.split("-").map(Number); return new Date(y,m-1,1).toLocaleDateString("pl-PL",{month:"short"}).replace(".",""); };
 const catById = id => S.settings.cats.find(c=>c.id===id) || S.settings.cats.find(c=>c.id==="inne") || {id:"inne",name:"Inne",color:"#999",type:"expense"};
-const allMonths = () => Object.keys(S.months).filter(k=>S.months[k].length).sort();
+const curYM = () => { const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"); };
+const allMonths = () => { const ks = Object.keys(S.months).filter(k=>S.months[k].length); if(!S.demo && ks.length && !ks.includes(curYM())) ks.push(curYM()); return ks.sort(); };
 const allTx = () => Object.values(S.months).flat();
 
 // ---------- zapis ----------
@@ -592,6 +593,14 @@ async function bankSync(manual){
     const ym = t.date.slice(0,7);
     (S.months[ym] = S.months[ym]||[]).push(t); touched.add(ym); n++;
   }
+  { const keepCat = {}; for(const [ym,items] of Object.entries(S.months)){ const left = items.filter(t=>{ if(t.src==="pending"){ if(t.manual) keepCat[t.id]=t.cat; return false; } return true; }); if(left.length!==items.length){ S.months[ym]=left; touched.add(ym); } }
+    const booked = allTx().filter(t=>t.src==="bank");
+    for(const p of st.pending||[]){
+      if(booked.some(t=>Math.abs(t.amount-p.amount)<0.005 && Math.abs(Date.parse(t.date)-Date.parse(p.date))<=4*864e5 && (!t.bank||t.bank===p.bank))) continue;
+      const t = {id:p.id, date:p.date, amount:p.amount, cp:p.cp, desc:p.desc, src:"pending", pending:true, bank:p.bank||""};
+      if(keepCat[t.id]){ t.cat=keepCat[t.id]; t.manual=true; } else t.cat = categorize(t, S.settings);
+      const ym = t.date.slice(0,7); (S.months[ym]=S.months[ym]||[]).push(t); touched.add(ym);
+    } }
   if(S.settings.bankSeen.length>5000) S.settings.bankSeen = S.settings.bankSeen.slice(-5000);
   const actU = new Set((st.sessions||[]).flatMap(x=>(x.accounts||[]).map(a=>a.uid)));
   const bals = Object.entries(st.balances||{}).filter(([u])=>actU.has(u)).map(([,v])=>v);
@@ -645,7 +654,7 @@ function syncPayload(){
   const st = {}; for(const [k,v] of Object.entries(S.settings||{})) if(!LOCAL_ONLY.includes(k)) st[k]=v;
   const manual = {}, own = [];
   for(const t of allTx()){
-    if(t.src==="demo") continue;
+    if(t.src==="demo" || t.src==="pending") continue;
     if(t.src==="bank"){ if(t.manual) manual[t.id]=t.cat; }
     else own.push(t);
   }
@@ -657,13 +666,13 @@ function applyPayload(p){
   S.settings = Object.assign(mergeSettings(p.settings||{}), keep);
   const ownIds = new Set((p.own||[]).map(t=>t.id));
   for(const [ym,items] of Object.entries(S.months)){
-    S.months[ym] = items.filter(t=>t.src==="bank" || t.src==="demo" || ownIds.has(t.id));
+    S.months[ym] = items.filter(t=>t.src==="bank" || t.src==="demo" || t.src==="pending" || ownIds.has(t.id));
     for(const t of S.months[ym]) if(t.src==="bank"){ if(p.manual && p.manual[t.id]){ t.cat=p.manual[t.id]; t.manual=true; } else if(t.manual){ t.manual=false; t.cat=categorize(t,S.settings); } }
   }
   const have = new Set(allTx().map(t=>t.id));
   for(const t of p.own||[]) if(!have.has(t.id)){ const ym=t.date.slice(0,7); (S.months[ym]=S.months[ym]||[]).push(t); }
   for(const [ym,items] of Object.entries(S.months)){ if(!items.length) delete S.months[ym]; }
-  if(!S.months[S.month]) S.month = allMonths().slice(-1)[0]||null;
+  if(!S.months[S.month] && S.month!==curYM()) S.month = allMonths().slice(-1)[0]||null;
 }
 async function ghApi(path, opt){
   const tok = localStorage.getItem(SYNC_TOKEN_KEY), ri = repoInfo();
@@ -747,6 +756,7 @@ function start(){
   if(data && data.settings){
     S.settings = mergeSettings(data.settings); S.months = data.months||{}; S.demo = false;
     S.month = allMonths().slice(-1)[0]||null;
+    if(S.month) S.month = curYM();
     applyMigration();
     dropCSV();
   } else enterDemo();
@@ -1014,6 +1024,7 @@ function viewOverview(){
     <div class="tile" data-act="showkind" data-k="in" role="button" style="cursor:pointer" title="Pokaż wpływy"><div class="lbl">Wpływy ›</div><div class="val">${PLN0.format(st.income)}</div></div>
     <div class="tile" data-act="togglebal" role="button" aria-expanded="${!!S.balOpen}" style="cursor:pointer" title="Co to znaczy?"><div class="lbl">Bilans miesiąca ${S.balOpen?"▲":"▼"}</div><div class="val" style="color:${bal>=0?"var(--good)":"var(--crit)"}">${bal>=0?"+":""}${PLN0.format(bal)}</div></div>
   </div>
+  ${!(S.months[S.month]||[]).length?`<div class="banner">W tym miesiącu nie ma jeszcze transakcji. Pojawią się, gdy bank je pokaże (zakupy kartą zwykle po kilku godzinach jako „⏳ oczekuje”).</div>`:""}
   ${monthProgress(st)}
   ${S.balOpen?balExplain(st,bal):""}
   ${Math.abs(st.outAll-st.spent)>0.004?`<p class="muted small" style="margin:0">Łącznie wyszło z konta <b class="num">${PLN.format(st.outAll)}</b> (tak liczy bank). Wydatki nie obejmują przelewów własnych i inwestycji ani zakupów, za które dostałeś zwrot.</p>`:""}
@@ -1211,7 +1222,7 @@ function viewTx(){
       const c = catById(t.cat);
       return (i===0||list[i-1].date!==t.date?dayHead(t.date,list):"")+`<div class="tx">
         <div class="d num">${t.date.slice(8,10)}.${t.date.slice(5,7)}</div>
-        <div class="t"><div class="cp">${esc(t.cp||t.desc)}${rf.has(t.id)?` <span class="chip good">↩ zwrócone</span>`:ownPairIds().has(t.id)?` <span class="chip">⇄ między Twoimi kontami</span>`:""}</div>${t.cp&&t.desc?`<div class="ds">${esc(t.desc)}</div>`:""}</div>
+        <div class="t"><div class="cp">${esc(t.cp||t.desc)}${t.pending?` <span class="chip warn">⏳ oczekuje</span>`:""}${rf.has(t.id)?` <span class="chip good">↩ zwrócone</span>`:ownPairIds().has(t.id)?` <span class="chip">⇄ między Twoimi kontami</span>`:""}</div>${t.cp&&t.desc?`<div class="ds">${esc(t.desc)}</div>`:""}</div>
         <div class="a num ${t.amount>0?"plus":""}">${t.amount>0?"+":""}${PLN.format(t.amount)}</div>
         <div class="ctl">${ico(c.id,c.color)}<select data-act="setcat" data-id="${t.id}" aria-label="Kategoria">${catOptions(t.cat)}</select>
         ${t.manual?`<span class="muted small">ustawione ręcznie</span>`:""}
@@ -1491,7 +1502,7 @@ function delImport(id){
     if(left.length!==items.length){ S.months[ym]=left; saveMonth(ym); if(!left.length) delete S.months[ym]; }
   }
   S.settings.imports = S.settings.imports.filter(i=>i.id!==id); S.settings.bankSeen = []; save("settings"); setTimeout(()=>bankSync(false), 300);
-  if(!S.months[S.month]) S.month = allMonths().slice(-1)[0]||null;
+  if(!S.months[S.month] && S.month!==curYM()) S.month = allMonths().slice(-1)[0]||null;
   render();
 }
 

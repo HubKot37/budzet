@@ -128,6 +128,7 @@ async function sync(){
   const dedupNow = !state.dedup1;
   if(!state.dedup1){ const seenK=new Set(); state.txs = state.txs.filter(t=>{ const k=dupKey(t); if(seenK.has(k)){ state.removed.push(t.id); return false; } seenK.add(k); return true; }); state.dedup1 = true; }
   const known = new Set(state.txs.map(t=>t.id)); let added = 0; const notes = [];
+  const newPending = [], pendingBefore = JSON.stringify(state.pending||[]);
   const before = JSON.stringify(Object.values(state.balances).map(b=>b.amount)), notesBefore = JSON.stringify(state.notes||[]);
   const firstRun = state.sessions.some(s=>s.accounts.some(a=>!a.backfilled));
   const from = new Date(Date.now()-10*86400e3).toISOString().slice(0,10);
@@ -144,9 +145,9 @@ async function sync(){
           for(;;){ try{ r = await api("GET", `/accounts/${acc.uid}/transactions?${dateFrom?`date_from=${dateFrom}`:""}${ck?`&continuation_key=${encodeURIComponent(ck)}`:""}`); break; }
             catch(e){ const k=tries.indexOf(dateFrom); if(ck || e.status!==400 || k<0 || k>=tries.length-1) throw e; dateFrom=tries[k+1]; } }
           for(const t of r.transactions||[]){
-            if(t.status && t.status!=="BOOK") continue;
             const m = mapTx(t, acc, s.bank); if(!m) continue;
             if(m.cur && m.cur!=="PLN") continue;
+            if(t.status && t.status!=="BOOK"){ if(t.status==="PDNG"){ m.id = "p"+m.id.slice(1); m.pending = true; newPending.push(m); } continue; }
             batch.push(m);
           }
           ck = r.continuation_key;
@@ -170,8 +171,9 @@ async function sync(){
   state.txs = state.txs.filter(t=>t.date>=cut); if(state.removed.length>3000) state.removed = state.removed.slice(-3000);
   { const act=new Set(state.sessions.flatMap(x=>x.accounts.map(a=>a.uid))); for(const u of Object.keys(state.balances)) if(!act.has(u)) delete state.balances[u]; }
   state.notes = notes;
+  state.pending = newPending.filter(p=>!state.txs.some(t=>t.bank===p.bank && Math.abs(t.amount-p.amount)<0.005 && Math.abs(Date.parse(t.date)-Date.parse(p.date))<=4*864e5));
   const sameBal = JSON.stringify(Object.values(state.balances).map(b=>b.amount)) === before;
-  if(added || dedupNow || !sameBal || JSON.stringify(notes)!==notesBefore || firstRun) await store(state);
+  if(added || dedupNow || JSON.stringify(state.pending)!==pendingBefore || !sameBal || JSON.stringify(notes)!==notesBefore || firstRun) await store(state);
   await summary(notes.length ? "⚠️ Synchronizacja zakończona z ostrzeżeniami — szczegóły w aplikacji (zakładka Bank)." : "✅ Synchronizacja zakończona.");
 }
 
