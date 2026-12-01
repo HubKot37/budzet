@@ -1209,8 +1209,11 @@ function flash(text){ modal(`<p>${esc(text)}</p><div class="row"><button class="
 const FEEDBACK_REPO = "HubKot37/budzet";
 (function(){
   const b=document.createElement("button");
-  b.className="btn"; b.id="fbbtn"; b.textContent="💬 Uwagi"; b.setAttribute("aria-label","Zgłoś błąd lub pomysł");
-  b.style.cssText="position:fixed;right:14px;bottom:14px;z-index:50;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.25)";
+  b.id="fbbtn"; b.title="Pomoc i uwagi"; b.setAttribute("aria-label","Pomoc: zgłoś błąd lub pomysł");
+  b.innerHTML="<i></i><i></i><i></i>";
+  const css=document.createElement("style");
+  css.textContent="#fbbtn{position:fixed;right:18px;bottom:18px;z-index:50;width:58px;height:58px;padding:0;border:0;cursor:pointer;background:#23b04f;border-radius:50% 50% 6px 50%;display:flex;align-items:center;justify-content:center;gap:7px;box-shadow:0 6px 18px rgba(0,0,0,.28);transition:transform .15s}#fbbtn:hover{transform:scale(1.07)}#fbbtn:active{transform:scale(.95)}#fbbtn i{width:8px;height:8px;border-radius:50%;background:#e4e4e4;border:2px solid #c9c9c9;box-sizing:border-box}";
+  document.head.appendChild(css);
   b.onclick=openFeedback; document.body.appendChild(b);
 })();
 function openFeedback(){
