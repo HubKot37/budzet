@@ -150,21 +150,87 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px}
   .catedit .bud,.catedit .del{grid-column:2}
 }
 @media (prefers-reduced-motion: no-preference){ .bar i{transition:width .3s} }
+/* ===== odświeżony wygląd ===== */
+:root{--shadow:0 1px 2px rgba(16,40,32,.06),0 6px 20px rgba(16,40,32,.06);--radius:16px}
+:root[data-theme="dark"],:root:not([data-theme="light"]){}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.25)}}
+body{background:radial-gradient(1200px 500px at 50% -200px, var(--accent-soft), transparent 70%) no-repeat, var(--bg);min-height:100vh}
+header.top{background:color-mix(in srgb, var(--bg) 82%, transparent);backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px);border-bottom-color:transparent;box-shadow:0 1px 0 var(--line)}
+h1{display:flex;align-items:center;gap:10px}
+.logo{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:10px;font-weight:800;letter-spacing:-.03em;background:linear-gradient(135deg,var(--accent),color-mix(in srgb,var(--accent) 60%,#7fd6b0));color:var(--accent-ink);font-size:17px;box-shadow:var(--shadow)}
+nav.tabs{gap:6px;padding-bottom:10px}
+nav.tabs a{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:999px;border:0;transition:background .15s,color .15s}
+nav.tabs a:hover{background:var(--surface);color:var(--ink)}
+nav.tabs a[aria-current="page"]{background:var(--accent);color:var(--accent-ink);box-shadow:var(--shadow)}
+nav.tabs .ti{font-size:15px;line-height:1}
+.card{border-radius:var(--radius);box-shadow:var(--shadow);border-color:color-mix(in srgb,var(--line) 60%,transparent);padding:18px}
+.card h2{font-size:17px}
+.tile{border-radius:var(--radius);box-shadow:var(--shadow);border-color:color-mix(in srgb,var(--line) 60%,transparent);transition:transform .15s,box-shadow .15s}
+.tile[role=button]:hover{transform:translateY(-2px);box-shadow:0 2px 4px rgba(16,40,32,.08),0 12px 28px rgba(16,40,32,.1)}
+.tile.acc{background:linear-gradient(140deg,var(--accent),color-mix(in srgb,var(--accent) 72%,#0b3b2c))}
+.tile .val{font-size:28px;letter-spacing:-.02em}
+.btn{border-radius:10px;transition:background .15s,border-color .15s,transform .1s}
+.btn:active{transform:scale(.97)}
+.btn.primary:hover{filter:brightness(1.08)}
+input[type=text],input[type=number],input[type=date],input[type=search],input[type=password],select,textarea{border-radius:10px;padding:8px 11px;transition:border-color .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.banner{border-radius:12px}
+.catrow{padding:6px 8px;transition:background .15s}
+.bar{height:7px;background:color-mix(in srgb,var(--line) 55%,transparent)}
+.ico{width:30px;height:30px;border-radius:10px;font-size:16px}
+.chip{font-weight:500}
+.modal{backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.modal .card{animation:pop .18s ease-out}
+@keyframes pop{from{transform:scale(.96);opacity:0}to{transform:none;opacity:1}}
+main>*{animation:rise .25s ease-out both}
+@keyframes rise{from{transform:translateY(6px);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion: reduce){main>*,.modal .card{animation:none}}
+/* transakcje po dniach */
+.txlist.grouped .tx{grid-template-columns:1fr auto;padding:9px 4px}
+.txlist.grouped .tx .d{display:none}
+.txlist.grouped .tx .ctl{grid-column:1 / -1}
+.txlist.grouped .dayh+.tx{border-top:0}
+.dayh{position:sticky;top:var(--hdr,96px);z-index:1;display:flex;justify-content:space-between;align-items:center;margin:14px -6px 2px;padding:6px 10px;border-radius:10px;background:var(--bg);font-size:13px;font-weight:600;color:var(--muted)}
+.dayh:first-child{margin-top:0}
+.dayh .plus{color:var(--good)}
+/* pasek miesiąca */
+.mprog{gap:8px}
+.pbar{position:relative;height:10px;border-radius:999px;background:color-mix(in srgb,var(--line) 55%,transparent);overflow:visible}
+.pbar .spent{display:block;height:100%;border-radius:999px;transition:width .4s}
+.pbar .today{position:absolute;top:-4px;width:3px;height:18px;border-radius:2px;background:var(--ink);transform:translateX(-50%)}
+/* powiadomienia */
+#toasts{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:30;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none;width:min(92vw,420px)}
+.toast{pointer-events:auto;cursor:pointer;background:var(--ink);color:var(--bg);padding:11px 16px;border-radius:12px;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.25);opacity:0;transform:translateY(10px);transition:opacity .25s,transform .25s;text-align:center}
+.toast.in{opacity:1;transform:none}
+/* telefon: dolny pasek zakładek */
+@media (max-width:640px){
+  nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;justify-content:space-around;gap:0;padding:6px 4px calc(6px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);overflow:visible}
+  nav.tabs a{flex:1;flex-direction:column;gap:2px;padding:6px 2px;border-radius:12px;font-size:11px;background:transparent!important;box-shadow:none!important;color:var(--muted)}
+  nav.tabs a .ti{font-size:21px;filter:grayscale(1);opacity:.7;transition:filter .15s,opacity .15s,transform .15s}
+  nav.tabs a[aria-current="page"]{color:var(--accent)}
+  nav.tabs a[aria-current="page"] .ti{filter:none;opacity:1;transform:translateY(-1px) scale(1.08)}
+  .top-in{padding-bottom:10px}
+  main{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+  #fbbtn{bottom:calc(84px + env(safe-area-inset-bottom))!important;width:50px!important;height:50px!important}
+  #toasts{bottom:calc(86px + env(safe-area-inset-bottom))}
+  .dayh{top:var(--hdr,62px)}
+  .tile .val{font-size:24px}
+}
 </style>
 </head>
 <body>
 <header class="top">
   <div class="top-in">
     <div class="brand">
-      <h1>Budżet domowy</h1>
+      <h1><span class="logo" aria-hidden="true">zł</span>Budżet domowy</h1>
       <span class="status" id="status">Łączę z zapisem…</span>
     </div>
     <nav class="tabs" id="tabs">
-      <a href="#przeglad" data-v="przeglad">Przegląd</a>
-      <a href="#podzial" data-v="podzial">Podział</a>
-      <a href="#transakcje" data-v="transakcje">Transakcje</a>
-      <a href="#import" data-v="import">Bank</a>
-      <a href="#kategorie" data-v="kategorie">Kategorie</a>
+      <a href="#przeglad" data-v="przeglad"><span class="ti" aria-hidden="true">🏠</span><span>Przegląd</span></a>
+      <a href="#podzial" data-v="podzial"><span class="ti" aria-hidden="true">🥧</span><span>Podział</span></a>
+      <a href="#transakcje" data-v="transakcje"><span class="ti" aria-hidden="true">🧾</span><span>Transakcje</span></a>
+      <a href="#import" data-v="import"><span class="ti" aria-hidden="true">🏦</span><span>Bank</span></a>
+      <a href="#kategorie" data-v="kategorie"><span class="ti" aria-hidden="true">🏷️</span><span>Kategorie</span></a>
     </nav>
   </div>
 </header>
@@ -761,6 +827,21 @@ function refundIds(){
   }
   refundIds._sig=sig; refundIds._set=set; return set;
 }
+function monthProgress(st){
+  const now = new Date(), ym = now.toISOString().slice(0,7);
+  if(S.month!==ym) return "";
+  const days = new Date(now.getFullYear(), now.getMonth()+1, 0).getDate(), day = now.getDate();
+  const budget = (S.settings.cats||[]).filter(c=>c.type==="expense").reduce((a,c)=>a+(+c.budget||0),0);
+  const prev = allMonths().filter(m=>m<ym).slice(-3).map(m=>monthStats(m).spent);
+  const plan = budget>0 ? budget : (prev.length ? prev.reduce((a,v)=>a+v,0)/prev.length : 0);
+  const tp = day/days*100, sp = plan>0 ? st.spent/plan*100 : 0;
+  const ahead = plan>0 && sp > tp + 5;
+  return `<div class="card mprog">
+    <div class="row spread small"><b>Dzień ${day} z ${days}</b>${plan>0?`<span>wydane <b class="num">${PLN0.format(st.spent)}</b> z <span class="num">${PLN0.format(plan)}</span> ${budget>0?"planu":"(średnia)"} · <b class="num" style="color:${ahead?"var(--crit)":"var(--good)"}">${Math.round(sp)}%</b></span>`:`<span class="muted">wydane <b class="num">${PLN0.format(st.spent)}</b></span>`}</div>
+    <div class="pbar"><i class="spent" style="width:${Math.min(100,sp)}%;background:${ahead?"var(--crit)":"var(--accent)"}"></i><b class="today" style="left:${tp}%" title="Dziś"></b></div>
+    ${plan>0?`<p class="small muted" style="margin:0">${ahead?`⚠️ Wydajesz szybciej niż mija miesiąc. Żeby zmieścić się w ${budget>0?"planie":"średniej"}, zostaje ok. <b class="num">${PLN0.format(Math.max(0,(plan-st.spent)/Math.max(1,days-day+1)))}</b> dziennie.`:`👍 Idziesz w tempie. Do końca miesiąca możesz wydawać ok. <b class="num">${PLN0.format(Math.max(0,(plan-st.spent)/Math.max(1,days-day+1)))}</b> dziennie.`}</p>`:""}
+  </div>`;
+}
 function balExplain(st,bal){
   const own = Object.values(st.perT||{}).reduce((a,v)=>a+v,0);
   const rf = refundIds(); const nRf = (S.months[S.month]||[]).filter(t=>rf.has(t.id)&&t.amount>0).length;
@@ -926,6 +1007,7 @@ function viewOverview(){
     <div class="tile" data-act="showkind" data-k="in" role="button" style="cursor:pointer" title="Pokaż wpływy"><div class="lbl">Wpływy ›</div><div class="val">${PLN0.format(st.income)}</div></div>
     <div class="tile" data-act="togglebal" role="button" aria-expanded="${!!S.balOpen}" style="cursor:pointer" title="Co to znaczy?"><div class="lbl">Bilans miesiąca ${S.balOpen?"▲":"▼"}</div><div class="val" style="color:${bal>=0?"var(--good)":"var(--crit)"}">${bal>=0?"+":""}${PLN0.format(bal)}</div></div>
   </div>
+  ${monthProgress(st)}
   ${S.balOpen?balExplain(st,bal):""}
   ${Math.abs(st.outAll-st.spent)>0.004?`<p class="muted small" style="margin:0">Łącznie wyszło z konta <b class="num">${PLN.format(st.outAll)}</b> (tak liczy bank). Wydatki nie obejmują przelewów własnych i inwestycji ani zakupów, za które dostałeś zwrot.</p>`:""}
   ${toCheck?`<div class="banner row spread"><span><b>${toCheck}</b> ${toCheck===1?"transakcja nie ma":"transakcji nie ma"} kategorii (są w „Inne”).</span><span class="row">${S.sample&&!S.demo?`<button class="btn primary" data-act="ai" ${S.aiBusy?"disabled":""}>${S.aiBusy?"Claude przypisuje…":"Przypisz z Claude"}</button>`:""}<button class="btn" data-act="showinne">Przypisz ręcznie</button></span></div>`:""}
@@ -1083,6 +1165,14 @@ function bulkCat(key, cat){
   for(const [ym,items] of Object.entries(S.months)) for(const x of items) if(!x.manual && merchantKey(x)===key){ x.cat=cat; changed.add(ym); }
   changed.forEach(saveMonth); render();
 }
+function dayHead(date, list){
+  const d = new Date(date+"T12:00:00"), today = new Date(); today.setHours(12,0,0,0);
+  const diff = Math.round((today-d)/864e5);
+  const wd = ["Niedziela","Poniedziałek","Wtorek","Środa","Czwartek","Piątek","Sobota"][d.getDay()];
+  const label = diff===0 ? "Dziś" : diff===1 ? "Wczoraj" : wd+", "+date.slice(8,10)+"."+date.slice(5,7);
+  const sum = list.filter(t=>t.date===date).reduce((a,t)=>a+t.amount,0);
+  return `<div class="dayh"><span>${label}</span><span class="num ${sum>0?"plus":""}">${sum>0?"+":""}${PLN.format(sum)}</span></div>`;
+}
 function viewTx(){
   const items = (S.months[S.month]||[]).slice().sort((a,b)=>b.date.localeCompare(a.date));
   const q = norm(S.q);
@@ -1110,9 +1200,9 @@ function viewTx(){
       <select id="fcat" aria-label="Filtr kategorii">${catOptions(S.cat,true)}</select>
     </div>
     <div class="muted small">${list.length} transakcji · suma ${PLN.format(sum)}</div>
-    <div class="txlist">${list.map(t=>{
+    <div class="txlist grouped">${list.map((t,i)=>{
       const c = catById(t.cat);
-      return `<div class="tx">
+      return (i===0||list[i-1].date!==t.date?dayHead(t.date,list):"")+`<div class="tx">
         <div class="d num">${t.date.slice(8,10)}.${t.date.slice(5,7)}</div>
         <div class="t"><div class="cp">${esc(t.cp||t.desc)}${rf.has(t.id)?` <span class="chip good">↩ zwrócone</span>`:ownPairIds().has(t.id)?` <span class="chip">⇄ między Twoimi kontami</span>`:""}</div>${t.cp&&t.desc?`<div class="ds">${esc(t.desc)}</div>`:""}</div>
         <div class="a num ${t.amount>0?"plus":""}">${t.amount>0?"+":""}${PLN.format(t.amount)}</div>
@@ -1439,7 +1529,14 @@ function modal(html){ const m=$("#modal"); m.innerHTML=`<div class="card">${html
 function closeModal(){ $("#modal").classList.add("hide"); $("#modal").innerHTML=""; }
 $("#modal").addEventListener("click", e=>{ if(e.target.id==="modal") closeModal(); });
 function confirmBox(text, label, fn){ modal(`<p>${esc(text)}</p><div class="row"><button class="btn primary" id="mm-ok">${esc(label)}</button><button class="btn" data-act="modal-close">Anuluj</button></div>`); $("#mm-ok").onclick=()=>{ closeModal(); fn(); }; }
-function flash(text){ modal(`<p>${esc(text)}</p><div class="row"><button class="btn primary" data-act="modal-close">OK</button></div>`); }
+function flash(text){
+  let box = document.getElementById("toasts");
+  if(!box){ box = document.createElement("div"); box.id = "toasts"; box.setAttribute("role","status"); box.setAttribute("aria-live","polite"); document.body.appendChild(box); }
+  const t = document.createElement("div"); t.className = "toast"; t.textContent = text; box.appendChild(t);
+  requestAnimationFrame(()=>t.classList.add("in"));
+  const bye = ()=>{ t.classList.remove("in"); setTimeout(()=>t.remove(), 300); };
+  t.onclick = bye; setTimeout(bye, Math.min(7000, 2500 + text.length*40));
+}
 
 // ---------- uwagi od użytkowników ----------
 const FEEDBACK_REPO = "HubKot37/budzet";
@@ -1474,6 +1571,8 @@ function openFeedback(){
   };
 }
 
+function setHdr(){ const h=document.querySelector('header.top'); if(h) document.documentElement.style.setProperty('--hdr', h.offsetHeight+'px'); }
+addEventListener('resize', setHdr); setTimeout(setHdr, 0);
 start();
 </script>
 </body>
