@@ -641,12 +641,15 @@ function refundIds(){
 function balExplain(st,bal){
   const own = Object.values(st.perT||{}).reduce((a,v)=>a+v,0);
   const rf = refundIds(); const nRf = (S.months[S.month]||[]).filter(t=>rf.has(t.id)&&t.amount>0).length;
+  const tr = (S.months[S.month]||[]).filter(t=>!rf.has(t.id) && catById(t.cat).type==="transfer").sort((a,b)=>a.date.localeCompare(b.date));
+  const trList = tr.length ? `<div class="jardet" style="margin:8px 0 0"><div class="small muted">Przelewy między Twoimi kontami (${tr.length})</div>${tr.map(t=>{ const c=catById(t.cat); return `<div class="r small">${ico(c.id,c.color)}<span class="muted num">${t.date.slice(8,10)}.${t.date.slice(5,7)}</span><span class="g">${esc(t.cp||t.desc)}</span><span class="num">${t.amount<0?"→ ":"← "}${PLN.format(Math.abs(t.amount))}</span></div>`; }).join("")}<div class="small muted" style="margin-top:4px">→ wyszło z konta · ← wróciło na konto</div></div>` : "";
   return `<div class="card" style="margin:0">
     <h2 style="margin:0 0 6px">Co to jest bilans?</h2>
     <p style="margin:0 0 8px">Ile pieniędzy <b>wpadło</b> w tym miesiącu, minus ile <b>wydałeś</b>.</p>
     <p class="num" style="margin:0 0 8px;font-size:1.1em">${PLN.format(st.income)} − ${PLN.format(st.spent)} = <b style="color:${bal>=0?"var(--good)":"var(--crit)"}">${bal>=0?"+":""}${PLN.format(bal)}</b></p>
     <p class="small" style="margin:0 0 8px">${bal>=0?"🟢 Na plusie: zarobiłeś więcej, niż wydałeś. Tyle mogło Ci zostać.":"🔴 Na minusie: wydałeś więcej, niż wpłynęło. Brakująca kwota poszła z zapasów."}</p>
-    <p class="muted small" style="margin:0">Nie liczę przełożenia pieniędzy między Twoimi kontami (oszczędności, XTB, CA↔Revolut, wymiana walut)${Math.abs(own)>0.004?` — w tym miesiącu ${own>0?"wyszło":"wróciło"} tak ${PLN.format(Math.abs(own))}`:""}${nRf?`, ani ${nRf} ${nRf===1?"zakupu, za który dostałeś":"zakupów, za które dostałeś"} zwrot`:""}.</p>
+    <p class="muted small" style="margin:0">Nie liczę przełożenia pieniędzy między Twoimi kontami (oszczędności, inwestycje, przelewy między bankami, wymiana walut)${Math.abs(own)>0.004?` — w tym miesiącu ${own>0?"wyszło":"wróciło"} tak ${PLN.format(Math.abs(own))}`:""}${nRf?`, ani ${nRf} ${nRf===1?"zakupu, za który dostałeś":"zakupów, za które dostałeś"} zwrot`:""}.</p>
+    ${trList}
   </div>`;
 }
 function monthStats(ym){
@@ -946,7 +949,7 @@ function viewMapping(){
   const prev = txs.slice(0,8).map(t=>{ const c=catById(categorize(t,S.settings)); return `<tr><td class="num">${t.date}</td><td>${esc((t.cp||t.desc).slice(0,48))}</td><td class="r num">${PLN.format(t.amount)}</td><td>${ico(c.id,c.color)} ${esc(c.name)}</td></tr>`; }).join("");
   return `<div class="card">
     <div class="row spread"><h2>${esc(I.name)}</h2><button class="btn ghost" data-act="cancelimp">Anuluj</button></div>
-    ${m.preset==="ca"?`<div class="row spread"><span class="small">Rozpoznałem format <b>Credit Agricole</b> – kolumny są ustawione automatycznie.</span><button class="btn ghost small" data-act="manualmap">Ustaw ręcznie</button></div>`:`
+    ${m.preset==="ca"?`<div class="row spread"><span class="small">Rozpoznałem format pliku z <b>Twojego banku</b> – kolumny są ustawione automatycznie.</span><button class="btn ghost small" data-act="manualmap">Ustaw ręcznie</button></div>`:`
     <p class="muted small">Sprawdź, czy kolumny są dobrze rozpoznane. Ustawienia zapamiętam na kolejne importy z tego banku.</p>
     <div class="maps">
       <label for="m-date">Data<select id="m-date" data-map="date">${opts(m.date)}</select></label>
