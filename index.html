@@ -709,8 +709,8 @@ function viewOverview(){
   <div class="row spread">${monthBar()}<button class="btn" data-act="banksync">Pobierz z banku</button></div>
   <div class="tiles">
     ${S.settings.balance?`<div class="tile acc"><div class="lbl">Na koncie</div><div class="val">${PLN.format(S.settings.balance.amount)}</div><div class="lbl small">stan na ${esc(S.settings.balance.at.slice(8,10)+"."+S.settings.balance.at.slice(5,7)+"."+S.settings.balance.at.slice(0,4)+", "+S.settings.balance.at.slice(11,16))}</div>${Object.entries(S.settings.bankBalances||{}).map(([n,v])=>`<div class="lbl small" style="display:flex;justify-content:space-between;gap:8px"><span>${esc(/agricole/i.test(n)?"Credit Agricole":n)}</span><b>${PLN.format(v)}</b></div>`).join("")}</div>`:""}
-    <div class="tile"><div class="lbl">Wydatki</div><div class="val">${PLN0.format(st.spent)}</div></div>
-    <div class="tile"><div class="lbl">Wpływy</div><div class="val">${PLN0.format(st.income)}</div></div>
+    <div class="tile" data-act="showkind" data-k="out" role="button" style="cursor:pointer" title="Pokaż wydatki"><div class="lbl">Wydatki ›</div><div class="val">${PLN0.format(st.spent)}</div></div>
+    <div class="tile" data-act="showkind" data-k="in" role="button" style="cursor:pointer" title="Pokaż wpływy"><div class="lbl">Wpływy ›</div><div class="val">${PLN0.format(st.income)}</div></div>
     <div class="tile"><div class="lbl">Bilans miesiąca</div><div class="val" style="color:${bal>=0?"var(--good)":"var(--crit)"}">${bal>=0?"+":""}${PLN0.format(bal)}</div></div>
   </div>
   ${Math.abs(st.outAll-st.spent)>0.004?`<p class="muted small" style="margin:0">Łącznie wyszło z konta <b class="num">${PLN.format(st.outAll)}</b> (tak liczy bank). Wydatki nie obejmują przelewów własnych i inwestycji ani zakupów, za które dostałeś zwrot.</p>`:""}
@@ -840,10 +840,12 @@ function catOptions(sel, withAll){
 function viewTx(){
   const items = (S.months[S.month]||[]).slice().sort((a,b)=>b.date.localeCompare(a.date));
   const q = norm(S.q);
-  const list = items.filter(t=>(!S.cat||t.cat===S.cat) && (!q || norm(t.cp+" "+t.desc).includes(q)));
+  const kindOk = t => !S.kind || (S.kind==="in" ? catById(t.cat).type==="income" : catById(t.cat).type==="expense");
+  const list = items.filter(t=>kindOk(t) && (!S.cat||t.cat===S.cat) && (!q || norm(t.cp+" "+t.desc).includes(q)));
   const sum = list.reduce((a,t)=>a+t.amount,0);
   return `
   <div class="row spread">${monthBar()}<button class="btn" data-act="addform">+ Dodaj ręcznie (np. gotówka)</button></div>
+  ${S.kind?`<div class="banner row spread"><span>Pokazuję tylko <b>${S.kind==="in"?"wpływy":"wydatki"}</b>: ${list.length} transakcji, razem <b>${PLN.format(Math.abs(sum))}</b></span><button class="btn small" data-act="clearkind">✕ Pokaż wszystkie</button></div>`:""}
   <div class="card" id="addcard" style="display:none">
     <h2>Dodaj wydatek ręcznie</h2>
     <div class="maps">
@@ -997,7 +999,9 @@ document.addEventListener("click", e=>{
   if(a==="mprev"){ S.month = ms[ms.indexOf(S.month)-1]; render(); }
   if(a==="mnext"){ S.month = ms[ms.indexOf(S.month)+1]; render(); }
   if(a==="gomonth"){ S.month = el.dataset.m; render(); }
-  if(a==="opencat"){ S.cat = el.dataset.id; S.q=""; location.hash = "transakcje"; }
+  if(a==="showkind"){ S.kind = el.dataset.k; S.cat=""; S.q=""; location.hash = "transakcje"; render(); }
+  if(a==="clearkind"){ S.kind = ""; render(); }
+  if(a==="opencat"){ S.kind=""; S.cat = el.dataset.id; S.q=""; location.hash = "transakcje"; }
   if(a==="showinne"){ S.cat = "inne"; S.q=""; location.hash = "transakcje"; }
   if(a==="pick") $("#file").click();
   if(a==="openjar"){ S.jarOpen = S.jarOpen===el.dataset.id ? null : el.dataset.id; render(); }
