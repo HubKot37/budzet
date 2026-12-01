@@ -839,7 +839,7 @@ function monthProgress(st){
   return `<div class="card mprog">
     <div class="row spread small"><b>Dzień ${day} z ${days}</b>${plan>0?`<span>wydane <b class="num">${PLN0.format(st.spent)}</b> z <span class="num">${PLN0.format(plan)}</span> ${budget>0?"planu":"(średnia)"} · <b class="num" style="color:${ahead?"var(--crit)":"var(--good)"}">${Math.round(sp)}%</b></span>`:`<span class="muted">wydane <b class="num">${PLN0.format(st.spent)}</b></span>`}</div>
     <div class="pbar"><i class="spent" style="width:${Math.min(100,sp)}%;background:${ahead?"var(--crit)":"var(--accent)"}"></i><b class="today" style="left:${tp}%" title="Dziś"></b></div>
-    ${plan>0?`<p class="small muted" style="margin:0">${ahead?`⚠️ Wydajesz szybciej niż mija miesiąc. Żeby zmieścić się w ${budget>0?"planie":"średniej"}, zostaje ok. <b class="num">${PLN0.format(Math.max(0,(plan-st.spent)/Math.max(1,days-day+1)))}</b> dziennie.`:`👍 Idziesz w tempie. Do końca miesiąca możesz wydawać ok. <b class="num">${PLN0.format(Math.max(0,(plan-st.spent)/Math.max(1,days-day+1)))}</b> dziennie.`}</p>`:""}
+    ${plan>0&&st.spent>plan?`<p class="small muted" style="margin:0">⚠️ Wydałeś już o <b class="num">${PLN0.format(st.spent-plan)}</b> więcej niż ${budget>0?"zakłada plan":"średnio w miesiącu"}.</p>`:plan>0?`<p class="small muted" style="margin:0">${ahead?`⚠️ Wydajesz szybciej niż mija miesiąc. Żeby zmieścić się w ${budget>0?"planie":"średniej"}, zostaje ok. <b class="num">${PLN0.format(Math.max(0,(plan-st.spent)/Math.max(1,days-day+1)))}</b> dziennie.`:`👍 Idziesz w tempie. Do końca miesiąca możesz wydawać ok. <b class="num">${PLN0.format(Math.max(0,(plan-st.spent)/Math.max(1,days-day+1)))}</b> dziennie.`}</p>`:""}
   </div>`;
 }
 function balExplain(st,bal){
