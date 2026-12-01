@@ -746,6 +746,121 @@ function viewSync(){
   return h + `</div>`;
 }
 
+// ---------- rozliczenia ze znajomymi ----------
+const PERSON_IN = /payment from|przelew na telefon|transfer to the phone|transfer from|blik/i;
+const COMPANY = /\b(sp|spolka|spółka|s\.?a|z o\.?o|oo|ltd|gmbh|inc|n\.?v|bv|s\.?c|agencja|logistics|bank|bankomat)\b|4140 71|www\.|\.com|\.pl/i;
+function personName(raw){
+  const w = norm(raw).replace(/[^a-ząćęłńóśźż \-]/g," ").split(/\s+/).filter(x=>x.length>1);
+  return w.join(" ");
+}
+function looksLikePerson(t){
+  const c = catById(t.cat);
+  if(c.id==="osoby") return true;
+  if(c.type==="transfer" || c.id==="wyplata") return false;
+  const cp = (t.cp||"").trim(), txt = cp+" "+(t.desc||"");
+  if(COMPANY.test(cp)) return false;
+  if(PERSON_IN.test(t.desc||"") && /^[\p{Lu}][\p{L}\-]+(\s[\p{Lu}]\.?)?\s[\p{Lu}][\p{L}\-]+$/u.test(cp)) return true;
+  if(t.amount>0 && /^[\p{Lu}\- ]{5,40}$/u.test(cp) && cp.trim().split(/\s+/).length>=2 && c.type==="income") return true;
+  return false;
+}
+function peopleData(){
+  const P = S.settings.people = S.settings.people || {alias:{}, hidden:[]};
+  const rf = refundIds(), g = {};
+  for(const t of allTx()){
+    if(t.src==="demo" && !S.demo) continue;
+    if(rf.has(t.id) || ownPairIds().has(t.id) || !looksLikePerson(t)) continue;
+    let k = personName(t.cp||t.desc); if(!k) continue;
+    for(let i=0;i<5 && P.alias[k];i++) k = P.alias[k];
+    if(P.hidden.includes(k)) continue;
+    const p = g[k] = g[k] || {key:k, name:"", out:0, inn:0, list:[]};
+    if(!p.name || (t.cp||"").length > p.name.length) p.name = t.cp;
+    if(t.amount<0) p.out -= t.amount; else p.inn += t.amount;
+    p.list.push(t);
+  }
+  for(const p of Object.values(g)){ p.list.sort((a,b)=>b.date.localeCompare(a.date)); p.net = p.out - p.inn; }
+  return Object.values(g).sort((a,b)=>(b.out+b.inn)-(a.out+a.inn));
+}
+const titleCase = s => s.toLowerCase().replace(/(^|[\s\-])(\p{L})/gu,(m,a,b)=>a+b.toUpperCase());
+function viewPeople(){
+  const ps = peopleData();
+  const P = S.settings.people;
+  let h = `<div class="row spread"><a class="btn ghost" href="#przeglad">‹ Przegląd</a></div>
+  <div class="card"><h2>👥 Rozliczenia ze znajomymi</h2>
+    <p class="muted small" style="margin:0">Przelewy od i do znajomych ze wszystkich miesięcy. To mogą być pożyczki, zwroty za wspólne zakupy albo prezenty. Wpływy od osób rozpoznaję same (BLIK, przelew na telefon). Wysłane przelewy pojawią się tu, gdy dasz im kategorię „Przelewy do osób” (np. w Transakcje → Inne → Porządkuj hurtem). Jeśli ktoś występuje pod dwiema nazwami (np. „Rudi” i „Alan Sawicki”), połącz je.</p>`;
+  if(!ps.length) return h + `<p class="muted">Nie znalazłem jeszcze przelewów od ani do znajomych.</p></div>`;
+  const tOut = ps.reduce((a,p)=>a+p.out,0), tIn = ps.reduce((a,p)=>a+p.inn,0);
+  h += `<div class="tiles" style="grid-template-columns:repeat(3,1fr)">
+      <div class="tile"><div class="lbl">Wysłałeś</div><div class="val num" style="font-size:22px">${PLN0.format(tOut)}</div></div>
+      <div class="tile"><div class="lbl">Dostałeś</div><div class="val num" style="font-size:22px">${PLN0.format(tIn)}</div></div>
+      <div class="tile"><div class="lbl">Różnica</div><div class="val num" style="font-size:22px;color:${tOut-tIn>0?"var(--warn)":"var(--good)"}">${tOut-tIn>0?"−":"+"}${PLN0.format(Math.abs(tOut-tIn))}</div></div>
+    </div><div class="catlist">`;
+  for(const p of ps){
+    const open = S.personOpen===p.key;
+    const chip = Math.abs(p.net)<0.5 ? `<span class="chip good">rozliczeni</span>` : p.net>0 ? `<span class="chip warn">dałeś więcej o ${PLN.format(p.net)}</span>` : `<span class="chip good">dostałeś więcej o ${PLN.format(-p.net)}</span>`;
+    h += `<div class="catrow jarrow" data-act="openperson" data-id="${esc(p.key)}" role="button" aria-expanded="${open}">
+      <span class="name"><span class="ico" style="background:var(--accent-soft)">👤</span>${esc(titleCase(p.name))}</span>
+      <span class="num small">${p.out?`<span style="color:var(--crit)">−${PLN0.format(p.out)}</span>`:""} ${p.inn?`<span style="color:var(--good)">+${PLN0.format(p.inn)}</span>`:""}</span>
+      <span class="small muted" style="grid-column:1 / -1">${p.list.length} przelewów · ${chip} <span class="muted">${open?"▲ zwiń":"▼ szczegóły"}</span></span>
+    </div>`;
+    if(open){
+      const others = ps.filter(x=>x.key!==p.key);
+      h += `<div class="jardet">${p.list.map(t=>`<div class="r small"><span class="muted num">${t.date.slice(8,10)}.${t.date.slice(5,7)}.${t.date.slice(2,4)}</span><span class="g">${esc(t.desc||t.cp)}</span><b class="num" style="color:${t.amount>0?"var(--good)":"var(--crit)"}">${t.amount>0?"+":"−"}${PLN.format(Math.abs(t.amount))}</b></div>`).join("")}
+        <div class="row small" style="margin-top:8px">${others.length?`<select data-act="mergeperson" data-id="${esc(p.key)}" aria-label="Połącz z inną osobą"><option value="">To ta sama osoba co…</option>${others.map(o=>`<option value="${esc(o.key)}">${esc(titleCase(o.name))}</option>`).join("")}</select>`:""}
+        <button class="btn ghost small" data-act="hideperson" data-id="${esc(p.key)}">Ukryj z listy</button></div></div>`;
+    }
+  }
+  h += `</div>`;
+  if(Object.keys(P.alias).length || P.hidden.length) h += `<button class="btn ghost small" data-act="resetpeople" style="align-self:flex-start">Cofnij połączenia i ukrycia</button>`;
+  return h + `</div>`;
+}
+
+// ---------- podsumowanie roku ----------
+function viewYear(){
+  const years = [...new Set(allMonths().map(m=>m.slice(0,4)))].sort();
+  const y = S.year && years.includes(S.year) ? S.year : years[years.length-1];
+  let h = `<div class="row spread"><a class="btn ghost" href="#przeglad">‹ Przegląd</a>${years.length>1?`<span class="row">${years.map(x=>`<button class="btn ${x===y?"primary":""}" data-act="setyear" data-id="${x}">${x}</button>`).join("")}</span>`:""}</div>`;
+  if(!y) return h + `<div class="card"><p class="muted">Brak danych.</p></div>`;
+  const ms = allMonths().filter(m=>m.startsWith(y));
+  const stats = ms.map(m=>({m, ...monthStats(m)}));
+  const inc = stats.reduce((a,x)=>a+x.income,0), out = stats.reduce((a,x)=>a+x.spent,0);
+  const per = {}; for(const x of stats) for(const [k,v] of Object.entries(x.per)) per[k]=(per[k]||0)+v;
+  const perT = {}; for(const x of stats) for(const [k,v] of Object.entries(x.perT)) perT[k]=(perT[k]||0)+v;
+  const saved = (perT.przelewy||0) + (perT.inwestycje||0) + (perT.cel||0);
+  const rf = refundIds();
+  const txs = allTx().filter(t=>t.date.startsWith(y) && !rf.has(t.id) && !isOwn(t));
+  const exp = txs.filter(t=>t.amount<0 && catById(t.cat).type==="expense");
+  const shops = {}; for(const t of exp){ const k=merchantKey(t)||t.cp; (shops[k]=shops[k]||{name:t.cp,s:0,n:0}).s-=t.amount; shops[k].n++; }
+  const topShops = Object.values(shops).sort((a,b)=>b.s-a.s).slice(0,5);
+  const topCats = Object.entries(per).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]).slice(0,5);
+  const big = exp.slice().sort((a,b)=>a.amount-b.amount)[0];
+  const best = stats.slice().sort((a,b)=>(b.income-b.spent)-(a.income-a.spent))[0], worst = stats.slice().sort((a,b)=>a.spent-b.spent).reverse()[0];
+  const subs = subscriptions().filter(x=>x.active).reduce((a,x)=>a+x.amount,0);
+  const days = Math.max(1, Math.round((Math.min(Date.now(), Date.parse(y+"-12-31")) - Date.parse(ms[0]+"-01"))/864e5)+1);
+  const row = (icon,label,val,sub) => `<div class="r"><span class="ico" style="background:var(--accent-soft)">${icon}</span><span class="g"><b>${label}</b>${sub?` <span class="muted small">${sub}</span>`:""}</span><b class="num">${val}</b></div>`;
+  h += `<div class="card"><h2>📅 Twój rok ${y}</h2>
+    <p class="muted small" style="margin:0">Dane od ${esc(monthName(ms[0]).toLowerCase())} do ${esc(monthName(ms[ms.length-1]).toLowerCase())} (${ms.length} mies.) — tyle udostępnił bank.</p>
+    <div class="tiles">
+      <div class="tile"><div class="lbl">Wpływy</div><div class="val num" style="color:var(--good)">${PLN0.format(inc)}</div></div>
+      <div class="tile"><div class="lbl">Wydatki</div><div class="val num">${PLN0.format(out)}</div></div>
+      <div class="tile"><div class="lbl">Bilans</div><div class="val num" style="color:${inc-out>=0?"var(--good)":"var(--crit)"}">${inc-out>=0?"+":""}${PLN0.format(inc-out)}</div></div>
+      <div class="tile acc"><div class="lbl">Odłożone i zainwestowane</div><div class="val num">${PLN0.format(Math.max(0,saved))}</div></div>
+    </div></div>
+  <div class="card"><h2>🏆 Na co poszło najwięcej</h2><div class="jardet" style="border:0;padding:0">${topCats.map(([id,v])=>{ const c=catById(id); return `<div class="r">${ico(c.id,c.color)}<span class="g"><b>${esc(c.name)}</b> <span class="muted small">${Math.round(v/out*100)}%</span></span><b class="num">${PLN.format(v)}</b></div>`; }).join("")}</div></div>
+  <div class="card"><h2>🛍️ Gdzie wydajesz najczęściej</h2><div class="jardet" style="border:0;padding:0">${topShops.map((s,i)=>row(["🥇","🥈","🥉","4️⃣","5️⃣"][i], esc(s.name.replace(/\s*\d{4} \d{2}\*\*.*$/,"")), PLN.format(s.s), s.n+"×")).join("")}</div></div>
+  <div class="card"><h2>✨ Ciekawostki</h2><div class="jardet" style="border:0;padding:0">
+    ${row("📆","Średnio dziennie", PLN.format(out/days), "wydatków")}
+    ${row("🧾","Liczba transakcji", String(txs.length))}
+    ${big?row("💸","Największy zakup", PLN.format(-big.amount), esc(big.cp.replace(/\s*\d{4} \d{2}\*\*.*$/,""))+" · "+big.date.slice(8,10)+"."+big.date.slice(5,7)):""}
+    ${best?row("🟢","Najlepszy miesiąc", (best.income-best.spent>=0?"+":"")+PLN0.format(best.income-best.spent), esc(monthName(best.m))):""}
+    ${worst?row("🔥","Najdroższy miesiąc", PLN0.format(worst.spent), esc(monthName(worst.m))):""}
+    ${subs?row("🔁","Subskrypcje", PLN0.format(subs*12)+" / rok", PLN.format(subs)+" miesięcznie"):""}
+  </div></div>`;
+  return h;
+}
+function shortcuts(){
+  return `<div class="row" style="gap:8px"><a class="btn" href="#znajomi">👥 Znajomi</a><a class="btn" href="#rok">📅 Podsumowanie roku</a></div>`;
+}
+
 // ---------- start ----------
 function start(){
   const q = new URLSearchParams(location.search);
@@ -824,7 +939,7 @@ function enterDemo(){
 // ---------- routing ----------
 function route(){
   const h = location.hash.replace("#","");
-  S.view = ["przeglad","podzial","transakcje","import","kategorie"].includes(h) ? h : "przeglad";
+  S.view = ["przeglad","podzial","transakcje","import","kategorie","znajomi","rok"].includes(h) ? h : "przeglad";
 }
 window.addEventListener("hashchange",()=>{ route(); render(); window.scrollTo(0,0); });
 
@@ -962,6 +1077,8 @@ function render(){
   if(S.view==="transakcje") h += viewTx();
   if(S.view==="import") h += viewImport();
   if(S.view==="kategorie") h += viewCats();
+  if(S.view==="znajomi") h += viewPeople();
+  if(S.view==="rok") h += viewYear();
   app.innerHTML = h;
   afterRender();
 }
@@ -1036,7 +1153,8 @@ function viewOverview(){
   </div>
   ${transferCard(st)}
   ${trend}
-  ${subsCard()}`;
+  ${subsCard()}
+  ${shortcuts()}`;
 }
 function trendCard(ms){
   const d = ms.map(m=>{ const x=monthStats(m); return {m, inc:x.income, out:x.spent, bal:x.income-x.spent}; });
@@ -1356,6 +1474,10 @@ document.addEventListener("click", e=>{
   if(a==="mprev"){ S.month = ms[ms.indexOf(S.month)-1]; render(); }
   if(a==="mnext"){ S.month = ms[ms.indexOf(S.month)+1]; render(); }
   if(a==="gomonth"){ S.month = el.dataset.m; render(); }
+  if(a==="openperson"){ S.personOpen = S.personOpen===el.dataset.id ? null : el.dataset.id; render(); }
+  if(a==="hideperson"){ S.settings.people.hidden.push(el.dataset.id); S.personOpen=null; touchSettings(); render(); }
+  if(a==="resetpeople"){ S.settings.people={alias:{},hidden:[]}; touchSettings(); render(); }
+  if(a==="setyear"){ S.year = el.dataset.id; render(); }
   if(a==="togglebal"){ S.balOpen=!S.balOpen; render(); }
   if(a==="showkind"){ S.kind = el.dataset.k; S.cat=""; S.q=""; location.hash = "transakcje"; render(); }
   if(a==="clearkind"){ S.kind = ""; render(); }
@@ -1392,6 +1514,7 @@ document.addEventListener("change", e=>{
   if(el.id==="file" && el.files[0]){ readFile(el.files[0]); el.value=""; }
   if(el.id==="bfile" && el.files[0]){ restoreBackup(el.files[0]); el.value=""; }
   if(el.dataset && el.dataset.act==="setcat") setCat(el.dataset.id, el.value);
+  if(el.dataset && el.dataset.act==="mergeperson" && el.value){ S.settings.people.alias[el.dataset.id]=el.value; S.personOpen=el.value; touchSettings(); render(); }
   if(el.dataset && el.dataset.act==="bulkcat") bulkCat(el.dataset.key, el.value);
 });
 
