@@ -99,7 +99,7 @@ async function session(code){
   state.sessions = state.sessions.filter(x => x.bank!==s.aspsp?.name);
   state.sessions.push({id:s.session_id, bank:s.aspsp?.name||"", validUntil:s.access?.valid_until||"", since:new Date().toISOString().slice(0,10), accounts});
   await store(state);
-  await summary(`### Połączono: ${s.aspsp?.name||"bank"}\n\nKonta: ${accounts.length}. Zgoda ważna do ${(s.access?.valid_until||"?").slice(0,10)}. Transakcje pojawią się po najbliższej synchronizacji.`);
+  await summary(`### Połączono: ${s.aspsp?.name||"bank"}\n\nZgoda ważna do ${(s.access?.valid_until||"?").slice(0,10)}. Transakcje pojawią się po najbliższej synchronizacji.`);
 }
 
 function hashId(s){ let h1=0xdeadbeef,h2=0x41c6ce57; for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677);} h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909); h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909); return (4294967296*(2097151&h2)+(h1>>>0)).toString(36); }
@@ -142,7 +142,7 @@ async function sync(){
         do{
           let r;
           for(;;){ try{ r = await api("GET", `/accounts/${acc.uid}/transactions?${dateFrom?`date_from=${dateFrom}`:""}${ck?`&continuation_key=${encodeURIComponent(ck)}`:""}`); break; }
-            catch(e){ const k=tries.indexOf(dateFrom); if(ck || e.status!==400 || k<0 || k>=tries.length-1) throw e; dateFrom=tries[k+1]; console.log(`${s.bank}: krótszy okres od ${dateFrom}`); } }
+            catch(e){ const k=tries.indexOf(dateFrom); if(ck || e.status!==400 || k<0 || k>=tries.length-1) throw e; dateFrom=tries[k+1]; } }
           for(const t of r.transactions||[]){
             if(t.status && t.status!=="BOOK") continue;
             const m = mapTx(t, acc, s.bank); if(!m) continue;
@@ -161,7 +161,6 @@ async function sync(){
           const pick = ["ITAV","CLAV","ITBD","CLBD","XPCD"].map(k=>b.find(x=>x.balance_type===k)).find(Boolean) || b[0];
           if(pick && (pick.balance_amount?.currency||"PLN")==="PLN") state.balances[acc.uid] = {amount:parseFloat(pick.balance_amount.amount), at:new Date().toISOString()};
         }catch(e){}
-        console.log(`${s.bank} ${acc.uid}: +${n}`);
       }catch(e){
         notes.push(`⚠️ ${s.bank}: ${e.status===401||e.status===403 ? "bank odrzucił dostęp — połącz ponownie (link)." : e.message}`);
       }
@@ -173,7 +172,7 @@ async function sync(){
   state.notes = notes;
   const sameBal = JSON.stringify(Object.values(state.balances).map(b=>b.amount)) === before;
   if(added || dedupNow || !sameBal || JSON.stringify(notes)!==notesBefore || firstRun) await store(state);
-  await summary(`Nowe transakcje: ${added}.` + (notes.length ? "\n\n"+notes.join("\n\n") : ""));
+  await summary(notes.length ? "⚠️ Synchronizacja zakończona z ostrzeżeniami — szczegóły w aplikacji (zakładka Bank)." : "✅ Synchronizacja zakończona.");
 }
 
 async function list(country){
@@ -189,4 +188,4 @@ try{
   else if(cmd==="sync") await sync();
   else if(cmd==="list") await list(a1);
   else throw new Error("Nieznana komenda: "+cmd);
-}catch(e){ await summary("❌ "+e.message); process.exit(1); }
+}catch(e){ await summary("❌ "+String(e.message).replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,"…")); process.exit(1); }

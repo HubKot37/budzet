@@ -162,6 +162,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px}
 </header>
 <main id="app"></main>
 <div id="modal" class="modal hide" role="dialog" aria-modal="true"></div>
+<input type="file" id="file" accept=".csv,.txt,text/csv" class="hide">
 <input type="file" id="bfile" accept=".json,application/json" class="hide">
 
 <script>
@@ -493,6 +494,7 @@ async function bankSync(manual){
   const have = {}; for(const t of allTx()) if(t.src==="bank"){ const k=dk(t); have[k]=(have[k]||0)+1; }
   const got = {};
   const rm = new Set(st.removed||[]);
+  let csvPool = allTx().filter(t=>/^i/.test(t.src||""));
   if(rm.size) for(const [ym,items] of Object.entries(S.months)){ const left=items.filter(t=>!(t.src==="bank" && rm.has(t.id))); if(left.length!==items.length){ S.months[ym]=left; touched.add(ym); } }
   for(const b of st.txs||[]){
     if(rm.has(b.id)) continue;
@@ -500,6 +502,8 @@ async function bankSync(manual){
     seen.add(b.id); S.settings.bankSeen.push(b.id);
     if(existing.has(b.id)) continue;
     const t = {id:b.id, date:b.date, amount:b.amount, cp:b.cp, desc:b.desc, src:"bank"};
+    const mi = csvPool.findIndex(p=>Math.abs(p.amount-t.amount)<0.005 && Math.abs(Date.parse(p.date)-Date.parse(t.date))<=3*86400e3);
+    if(mi>-1){ csvPool.splice(mi,1); continue; }   // ta transakcja jest już z pliku CSV
     const k = dk(t); got[k]=(got[k]||0)+1; if(got[k] <= (have[k]||0)) continue;
     if(keep[k]){ t.cat = keep[k]; t.manual = true; } else t.cat = categorize(t, S.settings);
     const ym = t.date.slice(0,7);
@@ -872,6 +876,18 @@ function viewTx(){
 function viewImport(){
   let h = viewBank();
   h += `<div class="card">
+    <h2>Uzupełnij z pliku CSV</h2>
+    <p class="muted small">Gdy bank nie odda danych automatycznie albo chcesz starszą historię: pobierz w bankowości historię rachunku w formacie <b>CSV</b> i wrzuć ją tutaj. Transakcje, które już przyszły z banku, zostaną pominięte.</p>
+    <div class="drop" id="drop">
+      <b>Upuść plik CSV tutaj</b>
+      <span class="muted small">albo</span>
+      <button class="btn primary" data-act="pick">Wybierz plik z dysku</button>
+    </div>
+  </div>`;
+  if(S.imp) h += viewMapping();
+  const imps = (S.settings.imports||[]).slice().reverse();
+  if(imps.length) h += `<div class="card"><h2>Historia importów CSV</h2>${imps.map(i=>`<div class="row spread small"><span>${esc(i.file)} · ${i.count} transakcji · ${new Date(i.at).toLocaleDateString("pl-PL")}</span><button class="btn ghost" data-act="delimp" data-id="${i.id}">Cofnij import</button></div>`).join("")}</div>`;
+  h += `<div class="card">
     <h2>Kopia zapasowa</h2>
     <p class="muted small">Ustawienia i historia są w tym telefonie. Co jakiś czas zapisz kopię do aplikacji Pliki, żeby nie stracić kategorii przy zmianie telefonu.</p>
     <div class="row"><button class="btn primary" data-act="backup">Zapisz kopię</button><button class="btn" data-act="restore">Wczytaj kopię</button></div>
@@ -893,7 +909,7 @@ function viewMapping(){
   const opts = (v, none) => (none?`<option value="-1">${none}</option>`:"") + I.header.map((hd,i)=>`<option value="${i}" ${+v===i?"selected":""}>${esc(hd||("Kolumna "+(i+1)))}</option>`).join("");
   const {txs, skipped, balance} = buildTxs(I.rows, m);
   const existing = new Set(allTx().map(t=>t.id));
-  const fresh = S.demo ? txs : txs.filter(t=>!existing.has(t.id));
+  const fresh = S.demo ? txs : notInBank(txs.filter(t=>!existing.has(t.id)));
   const prev = txs.slice(0,8).map(t=>{ const c=catById(categorize(t,S.settings)); return `<tr><td class="num">${t.date}</td><td>${esc((t.cp||t.desc).slice(0,48))}</td><td class="r num">${PLN.format(t.amount)}</td><td>${ico(c.id,c.color)} ${esc(c.name)}</td></tr>`; }).join("");
   return `<div class="card">
     <div class="row spread"><h2>${esc(I.name)}</h2><button class="btn ghost" data-act="cancelimp">Anuluj</button></div>
@@ -1078,14 +1094,26 @@ async function readFile(f){
     if(S.view!=="import") location.hash="import"; else render();
   }catch(e){ flash("Nie udało się odczytać pliku. Upewnij się, że to plik CSV z banku."); }
 }
+// CSV a bank opisują te same transakcje inaczej: ta sama kwota i data ±3 dni = ta sama transakcja (każda para tylko raz)
+function matchTaken(list, pool){
+  const used = new Set(), out = [];
+  for(const t of list){
+    const d0 = Date.parse(t.date);
+    const m = pool.find(p=>!used.has(p) && Math.abs(p.amount-t.amount)<0.005 && Math.abs(Date.parse(p.date)-d0)<=3*86400e3);
+    if(m) used.add(m); else out.push(t);
+  }
+  return out;
+}
+function notInBank(txs){ return matchTaken(txs, allTx().filter(t=>t.src==="bank")); }
 function doImport(){
   const I = S.imp; const {txs, balance} = buildTxs(I.rows, I.map);
   leaveDemo();
   const existing = new Set(allTx().map(t=>t.id));
   const impId = "i"+Date.now().toString(36);
   const touched = new Set(); let n=0;
+  const ok = new Set(notInBank(txs.filter(t=>!existing.has(t.id))));
   for(const t of txs){
-    if(existing.has(t.id)) continue;
+    if(!ok.has(t)) continue;
     t.cat = categorize(t, S.settings); t.src = impId;
     const ym = t.date.slice(0,7);
     (S.months[ym] = S.months[ym]||[]).push(t); touched.add(ym); n++;
@@ -1107,7 +1135,7 @@ function delImport(id){
     const left = items.filter(t=>t.src!==id);
     if(left.length!==items.length){ S.months[ym]=left; saveMonth(ym); if(!left.length) delete S.months[ym]; }
   }
-  S.settings.imports = S.settings.imports.filter(i=>i.id!==id); save("settings");
+  S.settings.imports = S.settings.imports.filter(i=>i.id!==id); S.settings.bankSeen = []; save("settings"); setTimeout(()=>bankSync(false), 300);
   if(!S.months[S.month]) S.month = allMonths().slice(-1)[0]||null;
   render();
 }
