@@ -79,7 +79,7 @@ async function findBank(q, country){
 }
 
 async function link(q, country){
-  need("EB_APP_ID","EB_PRIVATE_KEY","REDIRECT_URL");
+  need("EB_APP_ID","EB_PRIVATE_KEY"); if(!REDIRECT_URL) throw new Error("Brak adresu powrotu (REDIRECT_URL).");
   const bank = await findBank(q, country || (q.toLowerCase()==="ca" ? "PL" : ""));
   const days = Math.min(180, Math.floor((bank.maximum_consent_validity || 180*86400)/86400));
   const r = await api("POST", "/auth", {
