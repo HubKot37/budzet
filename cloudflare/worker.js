@@ -17,13 +17,18 @@ async function keyFrom(pass, salt) {
   const base = await crypto.subtle.importKey("raw", te.encode(pass), "PBKDF2", false, ["deriveKey"]);
   return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: 200000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 }
-async function decryptBlob(raw, pass) {
-  const key = await keyFrom(pass, unb64(raw.salt));
+// Workers nie pozwalają na PBKDF2 > 100 tys. iteracji, więc klucz (PBKDF2 z hasła i stałej soli DATA_SALT, 200 tys.)
+// jest wyliczony raz poza serwerem i zapisany jako sekret DATA_KEY. Aplikacja wylicza ten sam klucz z hasła i soli z pliku.
+let dataKey = null;
+async function fixedKey(env) { if (!dataKey) dataKey = await crypto.subtle.importKey("raw", unb64(env.DATA_KEY), { name: "AES-GCM" }, false, ["encrypt", "decrypt"]); return dataKey; }
+async function decryptBlob(raw, pass, env) {
+  const key = env && env.DATA_KEY && raw.salt === env.DATA_SALT ? await fixedKey(env) : await keyFrom(pass, unb64(raw.salt));
   return JSON.parse(td.decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(raw.iv) }, key, unb64(raw.data))));
 }
-async function encryptBlob(obj, pass, app) {
-  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await keyFrom(pass, salt), te.encode(JSON.stringify(obj)));
+async function encryptBlob(obj, pass, app, env) {
+  const fixed = env && env.DATA_KEY;
+  const salt = fixed ? unb64(env.DATA_SALT) : crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, fixed ? await fixedKey(env) : await keyFrom(pass, salt), te.encode(JSON.stringify(obj)));
   return { app, v: 1, salt: b64(salt), iv: b64(iv), data: b64(ct) };
 }
 async function sha256hex(s) { return [...new Uint8Array(await crypto.subtle.digest("SHA-256", te.encode(s)))].map(b => b.toString(16).padStart(2, "0")).join(""); }
@@ -32,11 +37,11 @@ const accessKey = env => sha256hex("budzet|" + env.BANK_PASSPHRASE);
 async function loadState(env) {
   const raw = await env.DATA.get("bank", "json");
   if (!raw) return { sessions: [], txs: [], balances: {} };
-  return decryptBlob(raw, env.BANK_PASSPHRASE);
+  return decryptBlob(raw, env.BANK_PASSPHRASE, env);
 }
 async function storeState(env, state) {
   state.updatedAt = new Date().toISOString();
-  const blob = await encryptBlob(state, env.BANK_PASSPHRASE, "budzet-bank"); blob.updatedAt = state.updatedAt;
+  const blob = await encryptBlob(state, env.BANK_PASSPHRASE, "budzet-bank", env); blob.updatedAt = state.updatedAt;
   await env.DATA.put("bank", JSON.stringify(blob));
 }
 
@@ -127,7 +132,7 @@ async function sync(env, psu) {
           if (pick && (pick.balance_amount?.currency || "PLN") === "PLN") state.balances[acc.uid] = { amount: parseFloat(pick.balance_amount.amount), at: new Date().toISOString() };
         } catch (e) { }
       } catch (e) {
-        notes.push(`⚠️ ${s.bank}: ${e.status === 401 || e.status === 403 ? "bank odrzucił dostęp — połącz ponownie." : e.status === 429 ? "bank chwilowo ogranicza zapytania — spróbuję później." : "błąd banku, spróbuję później."}`);
+        notes.push(`⚠️ ${s.bank}: ${e.status === 401 || e.status === 403 ? "bank odrzucił dostęp — połącz ponownie." : e.status === 429 ? "bank chwilowo ogranicza zapytania — spróbuję później." : `błąd banku (${e.status||"?"}: ${String(e.message).replace(/^.*?→ \d+: /,"").replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gi,"…").slice(0,140)}), spróbuję później.`}`);
       }
     }
   }
