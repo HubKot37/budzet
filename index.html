@@ -217,6 +217,12 @@ main>*{animation:rise .25s ease-out both}
   .dayh{top:var(--hdr,62px)}
   .tile .val{font-size:24px}
 }
+.info-hidden{display:none!important}
+.has-info{display:flex;align-items:center;gap:8px}
+.infobtn{flex:none;display:inline-grid;place-items:center;width:20px;height:20px;padding:0;border-radius:50%;border:1.5px solid var(--muted);background:transparent;color:var(--muted);font:700 12px/1 Georgia,serif;font-style:italic;cursor:pointer;opacity:.7;transition:opacity .15s,background .15s,color .15s,border-color .15s}
+.infobtn:hover,.infobtn.on{opacity:1;border-color:var(--accent);color:var(--accent)}
+.infobtn.on{background:var(--accent-soft)}
+.info-inline{display:flex;justify-content:flex-end;margin:-4px 0}
 </style>
 </head>
 <body>
@@ -1572,6 +1578,31 @@ function openFeedback(){
   };
 }
 
+// ---------- drobny druk schowany pod ikonką ⓘ ----------
+S.infoOpen = S.infoOpen || {};
+function infoize(){
+  const ps = [...document.querySelectorAll("#app p.muted.small, #app p.small.muted")].filter(p=>!p.dataset.info);
+  const groups = new Map();
+  for(const p of ps){
+    p.dataset.info = "1";
+    const card = p.closest(".card"), h = card && card.querySelector(":scope > h2, :scope > h3, :scope > .row > h2");
+    const key = (h ? h.textContent.trim() : "") || "x"+Math.random();
+    if(!groups.has(key)) groups.set(key, {h, ps:[]});
+    groups.get(key).ps.push(p);
+  }
+  for(const [key,{h,ps}] of groups){
+    const open = !!S.infoOpen[key];
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "infobtn"; b.textContent = "i";
+    b.setAttribute("aria-label","Pokaż wyjaśnienie"); b.setAttribute("aria-expanded", open);
+    const apply = o => { ps.forEach(p=>p.classList.toggle("info-hidden", !o)); b.classList.toggle("on", o); b.setAttribute("aria-expanded", o); };
+    b.onclick = e => { e.stopPropagation(); S.infoOpen[key] = !S.infoOpen[key]; apply(S.infoOpen[key]); };
+    if(h){ h.classList.add("has-info"); h.appendChild(b); }
+    else { const w=document.createElement("div"); w.className="info-inline"; w.appendChild(b); ps[0].before(w); }
+    apply(open);
+  }
+}
+{ const _render = render; render = function(){ _render(); try{ infoize(); }catch(e){} }; }
 function setHdr(){ const h=document.querySelector('header.top'); if(h) document.documentElement.style.setProperty('--hdr', h.offsetHeight+'px'); }
 addEventListener('resize', setHdr); setTimeout(setHdr, 0);
 start();
