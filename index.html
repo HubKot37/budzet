@@ -638,6 +638,17 @@ function refundIds(){
   }
   refundIds._sig=sig; refundIds._set=set; return set;
 }
+function balExplain(st,bal){
+  const own = Object.values(st.perT||{}).reduce((a,v)=>a+v,0);
+  const rf = refundIds(); const nRf = (S.months[S.month]||[]).filter(t=>rf.has(t.id)&&t.amount>0).length;
+  return `<div class="card" style="margin:0">
+    <h2 style="margin:0 0 6px">Co to jest bilans?</h2>
+    <p style="margin:0 0 8px">Ile pieniędzy <b>wpadło</b> w tym miesiącu, minus ile <b>wydałeś</b>.</p>
+    <p class="num" style="margin:0 0 8px;font-size:1.1em">${PLN.format(st.income)} − ${PLN.format(st.spent)} = <b style="color:${bal>=0?"var(--good)":"var(--crit)"}">${bal>=0?"+":""}${PLN.format(bal)}</b></p>
+    <p class="small" style="margin:0 0 8px">${bal>=0?"🟢 Na plusie: zarobiłeś więcej, niż wydałeś. Tyle mogło Ci zostać.":"🔴 Na minusie: wydałeś więcej, niż wpłynęło. Brakująca kwota poszła z zapasów."}</p>
+    <p class="muted small" style="margin:0">Nie liczę przełożenia pieniędzy między Twoimi kontami (oszczędności, XTB, CA↔Revolut, wymiana walut)${Math.abs(own)>0.004?` — w tym miesiącu ${own>0?"wyszło":"wróciło"} tak ${PLN.format(Math.abs(own))}`:""}${nRf?`, ani ${nRf} ${nRf===1?"zakupu, za który dostałeś":"zakupów, za które dostałeś"} zwrot`:""}.</p>
+  </div>`;
+}
 function monthStats(ym){
   const items = S.months[ym]||[];
   const per = {}, perT = {}; let spent=0, income=0, outAll=0; const rf = refundIds();
@@ -728,8 +739,9 @@ function viewOverview(){
     ${S.settings.balance?`<div class="tile acc"><div class="lbl">Na koncie</div><div class="val">${PLN.format(S.settings.balance.amount)}</div><div class="lbl small">stan na ${esc(S.settings.balance.at.slice(8,10)+"."+S.settings.balance.at.slice(5,7)+"."+S.settings.balance.at.slice(0,4)+", "+S.settings.balance.at.slice(11,16))}</div>${Object.entries(S.settings.bankBalances||{}).map(([n,v])=>`<div class="lbl small" style="display:flex;justify-content:space-between;gap:8px"><span>${esc(/agricole/i.test(n)?"Credit Agricole":n)}</span><b>${PLN.format(v)}</b></div>`).join("")}</div>`:""}
     <div class="tile" data-act="showkind" data-k="out" role="button" style="cursor:pointer" title="Pokaż wydatki"><div class="lbl">Wydatki ›</div><div class="val">${PLN0.format(st.spent)}</div></div>
     <div class="tile" data-act="showkind" data-k="in" role="button" style="cursor:pointer" title="Pokaż wpływy"><div class="lbl">Wpływy ›</div><div class="val">${PLN0.format(st.income)}</div></div>
-    <div class="tile"><div class="lbl">Bilans miesiąca</div><div class="val" style="color:${bal>=0?"var(--good)":"var(--crit)"}">${bal>=0?"+":""}${PLN0.format(bal)}</div></div>
+    <div class="tile" data-act="togglebal" role="button" aria-expanded="${!!S.balOpen}" style="cursor:pointer" title="Co to znaczy?"><div class="lbl">Bilans miesiąca ${S.balOpen?"▲":"▼"}</div><div class="val" style="color:${bal>=0?"var(--good)":"var(--crit)"}">${bal>=0?"+":""}${PLN0.format(bal)}</div></div>
   </div>
+  ${S.balOpen?balExplain(st,bal):""}
   ${Math.abs(st.outAll-st.spent)>0.004?`<p class="muted small" style="margin:0">Łącznie wyszło z konta <b class="num">${PLN.format(st.outAll)}</b> (tak liczy bank). Wydatki nie obejmują przelewów własnych i inwestycji ani zakupów, za które dostałeś zwrot.</p>`:""}
   ${toCheck?`<div class="banner row spread"><span><b>${toCheck}</b> ${toCheck===1?"transakcja nie ma":"transakcji nie ma"} kategorii (są w „Inne”).</span><span class="row">${S.sample&&!S.demo?`<button class="btn primary" data-act="ai" ${S.aiBusy?"disabled":""}>${S.aiBusy?"Claude przypisuje…":"Przypisz z Claude"}</button>`:""}<button class="btn" data-act="showinne">Przypisz ręcznie</button></span></div>`:""}
   <div class="card">
@@ -1018,6 +1030,7 @@ document.addEventListener("click", e=>{
   if(a==="mprev"){ S.month = ms[ms.indexOf(S.month)-1]; render(); }
   if(a==="mnext"){ S.month = ms[ms.indexOf(S.month)+1]; render(); }
   if(a==="gomonth"){ S.month = el.dataset.m; render(); }
+  if(a==="togglebal"){ S.balOpen=!S.balOpen; render(); }
   if(a==="showkind"){ S.kind = el.dataset.k; S.cat=""; S.q=""; location.hash = "transakcje"; render(); }
   if(a==="clearkind"){ S.kind = ""; render(); }
   if(a==="opencat"){ S.kind=""; S.cat = el.dataset.id; S.q=""; location.hash = "transakcje"; }
