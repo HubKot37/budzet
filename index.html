@@ -123,6 +123,14 @@ td.r{text-align:right}
 .catedit textarea{grid-column:2 / -1;font-size:13px}
 .catblock{display:flex;flex-direction:column;gap:6px;padding:12px 0;border-top:1px solid var(--line)}
 .catblock:first-child{border-top:0}
+.trend2{display:flex;align-items:flex-end;gap:10px;padding-top:10px}
+.trend2 .col{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;border-radius:8px;padding:4px 2px}
+.trend2 .col.on{background:var(--accent-soft)}
+.trend2 .bars{display:flex;align-items:flex-end;gap:3px;height:112px}
+.trend2 .bars i{display:block;width:16px;border-radius:4px 4px 0 0}
+.trend2 .bars i.in{background:var(--good)}.trend2 .bars i.out{background:var(--crit);opacity:.75}
+.trend2 .col span{font-size:11px;color:var(--muted)}.trend2 .col b{font-size:11px;font-weight:700}
+@media (max-width:600px){.trend2{gap:4px}.trend2 .bars i{width:10px}}
 .trend{display:flex;align-items:flex-end;gap:10px;height:120px;padding-top:6px}
 .trend .col{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end;cursor:pointer}
 .trend .col i{display:block;width:100%;max-width:46px;background:var(--line);border-radius:4px 4px 0 0}
@@ -174,19 +182,19 @@ const DEFAULT_CATS = [
   {id:"telefon", name:"Telefon i internet", color:"#6a5acd", type:"expense", kw:["orange","play","p4","plus","polkomtel","t-mobile","upc","vectra","netia","inea","polsat box","multimedia polska","heyah","nju","virgin mobile","abonament"]},
   {id:"auto", name:"Auto", color:"#8a6d3b", type:"expense", kw:["myjnia","warsztat samochodowy","mechanik","wulkanizacja","opony","autostrada","e-toll","stalexport","parking","inter cars","intercars","auto części","stacja kontroli","przegląd techniczny","autoserwis"]},
   {id:"warsztat", name:"Warsztat i materiały", color:"#b5542c", type:"expense", kw:["castorama","leroy merlin","obi","bricomarche","psb","mrówka","jula","hornbach","merkury market","häfele","hafele","blum","egger","kronopol","swiss krono","tartak","drewno","sklejka","płyty meblowe","okucia","galanteria meblowa","makita","festool","dewalt","würth","wurth","berner","narzędzia"]},
-  {id:"miasto", name:"Jedzenie na mieście", color:"#d1497a", type:"expense", kw:["mcdonald","mcdonalds","kfc","burger king","pizzeria","pizza","restauracja","bistro","bar","pyszne","glovo","uber eats","wolt","kebab","starbucks","costa","kawiarnia","sushi","pierogarnia","north fish","subway","max premium burgers"]},
+  {id:"miasto", name:"Jedzenie na mieście", color:"#d1497a", type:"expense", kw:["kfcdostawa","doner","kebab","zapiekanka","vemat","pizzeria","glovo","pyszne","mcdonald","mcdonalds","kfc","burger king","pizzeria","pizza","restauracja","bistro","bar","pyszne","glovo","uber eats","wolt","kebab","starbucks","costa","kawiarnia","sushi","pierogarnia","north fish","subway","max premium burgers"]},
   {id:"zdrowie", name:"Zdrowie", color:"#1aa3a3", type:"expense", kw:["apteka","apteki","doz","ziko","gemini","super-pharm","lekarz","medicover","luxmed","lux med","enel-med","dentysta","stomatolog","przychodnia","optyk","szpital","rehabilitacja"]},
   {id:"higiena", name:"Higiena i drogeria", color:"#5fb3a1", type:"expense", kw:["rossmann","hebe","drogeria","dm drogerie","natura","kosmetyki","chemia"]},
-  {id:"zakupy", name:"Zakupy", color:"#c08a1e", type:"expense", kw:["allegro","amazon","temu","aliexpress","shein","zalando","action","pepco","media expert","rtv euro agd","euro-net","x-kom","morele","mediamarkt","media markt","ikea","jysk","decathlon","sinsay","reserved","cropp","house","ccc","deichmann","empik","smyk","tk maxx","kik","half price"]},
-  {id:"rozrywka", name:"Rozrywka i subskrypcje", color:"#9b59b6", type:"expense", kw:["netflix","spotify","youtube","disney","hbo","max.com","apple.com","itunes","google play","playstation","xbox","steam","canal+","player.pl","cinema city","multikino","helios","eventim","ebilet","openai","chatgpt","anthropic","claude.ai","steampowered","casino","totalcasino","lotto","sts","fortuna","superbet","betclic"]},
-  {id:"transport", name:"Transport", color:"#4a90a4", type:"expense", kw:["pkp","intercity","koleo","polregio","jakdojade","mpk","ztm","bolt","uber","freenow","flixbus","skycash","mobilet","ryanair","wizz air","lot polish"]},
+  {id:"zakupy", name:"Zakupy", color:"#c08a1e", type:"expense", kw:["vinted","tedi","dealz","textile","tanieuprawianie","action","pepco","sinsay","allegro","amazon","temu","aliexpress","shein","zalando","action","pepco","media expert","rtv euro agd","euro-net","x-kom","morele","mediamarkt","media markt","ikea","jysk","decathlon","sinsay","reserved","cropp","house","ccc","deichmann","empik","smyk","tk maxx","kik","half price"]},
+  {id:"rozrywka", name:"Rozrywka i subskrypcje", color:"#9b59b6", type:"expense", kw:["nexusmods","paddle","aquapark","ovh","ovhcloud","playstation","steam","claude","anthropic","apple.com","netflix","spotify","youtube","disney","hbo","max.com","apple.com","itunes","google play","playstation","xbox","steam","canal+","player.pl","cinema city","multikino","helios","eventim","ebilet","openai","chatgpt","anthropic","claude.ai","steampowered","casino","totalcasino","lotto","sts","fortuna","superbet","betclic"]},
+  {id:"transport", name:"Transport", color:"#4a90a4", type:"expense", kw:["urbancard","bilety","tvm","jakdojade","pkp","intercity","koleo","polregio","jakdojade","mpk","ztm","bolt","uber","freenow","flixbus","skycash","mobilet","ryanair","wizz air","lot polish"]},
   {id:"ubezpieczenia", name:"Ubezpieczenia", color:"#5d7a8c", type:"expense", kw:["pzu","warta","allianz","hestia","ergo hestia","generali","link4","uniqa","compensa","aviva","nationale-nederlanden","ubezpieczenie","polisa"]},
   {id:"kredyty", name:"Kredyty i raty", color:"#a0522d", type:"expense", kw:["rata","raty","kredyt","pożyczka","leasing","spłata"]},
   {id:"dlugi", name:"Długi", color:"#8b3a3a", type:"expense", kw:["windykacja","komornik","egzekucja","zwrot długu","spłata długu"]},
   {id:"podatki", name:"Podatki i ZUS", color:"#7f8c8d", type:"expense", kw:["zus","urząd skarbowy","mikrorachunek","podatek","pit","vat"]},
   {id:"gotowka", name:"Wypłaty gotówki", color:"#95a5a6", type:"expense", kw:["bankomat","atm","wypłata gotówki","wypłata z bankomatu"]},
   {id:"osoby", name:"Przelewy do osób", color:"#c4708f", type:"expense", kw:["przelew na telefon"]},
-  {id:"bank", name:"Opłaty bankowe", color:"#8e8e8e", type:"expense", kw:["serwis tekstowy","opłata za sms","opłata za kartę","opłata za prowadzenie","prowizja"]},
+  {id:"bank", name:"Opłaty bankowe", color:"#8e8e8e", type:"expense", kw:["powiadamianie sms","serwis tekstowy","opłata za sms","opłata za kartę","opłata za prowadzenie","prowizja"]},
   {id:"inne", name:"Inne", color:"#9aa5a1", type:"expense", kw:[]},
   {id:"przelewy", name:"Oszczędności i przelewy własne", color:"#7d8ea3", type:"transfer", kw:["exchanged to","exchanged from","wymiana walut","przelew własny","przelew wewnętrzny","przelew w ramach konta","między rachunkami","na rachunek własny","rachunku oszczędnościowego","konto oszczędnościowe","oszczędności","lokata","revolut"]},
   {id:"inwestycje", name:"Inwestycje", color:"#3a8fb7", type:"transfer", kw:["xtb","obligacje","etoro","trading212"]},
@@ -494,6 +502,7 @@ async function bankSync(manual){
   const have = {}; for(const t of allTx()) if(t.src==="bank"){ const k=dk(t); have[k]=(have[k]||0)+1; }
   const got = {};
   const rm = new Set(st.removed||[]);
+  { const bk = {}; for(const b of st.txs||[]) bk[b.id]=b.bank; for(const [ym,items] of Object.entries(S.months)){ let ch=false; for(const t of items) if(t.src==="bank" && !t.bank && bk[t.id]){ t.bank=bk[t.id]; ch=true; } if(ch) touched.add(ym); } }
   let csvPool = allTx().filter(t=>/^i/.test(t.src||""));
   if(rm.size) for(const [ym,items] of Object.entries(S.months)){ const left=items.filter(t=>!(t.src==="bank" && rm.has(t.id))); if(left.length!==items.length){ S.months[ym]=left; touched.add(ym); } }
   for(const b of st.txs||[]){
@@ -501,7 +510,7 @@ async function bankSync(manual){
     if(seen.has(b.id)) continue;
     seen.add(b.id); S.settings.bankSeen.push(b.id);
     if(existing.has(b.id)) continue;
-    const t = {id:b.id, date:b.date, amount:b.amount, cp:b.cp, desc:b.desc, src:"bank"};
+    const t = {id:b.id, date:b.date, amount:b.amount, cp:b.cp, desc:b.desc, src:"bank", bank:b.bank||""};
     const mi = csvPool.findIndex(p=>Math.abs(p.amount-t.amount)<0.005 && Math.abs(Date.parse(p.date)-Date.parse(t.date))<=3*86400e3);
     if(mi>-1){ csvPool.splice(mi,1); continue; }   // ta transakcja jest już z pliku CSV
     const k = dk(t); got[k]=(got[k]||0)+1; if(got[k] <= (have[k]||0)) continue;
@@ -592,10 +601,11 @@ function mergeSettings(s){
     recat = true;
   }
   { const pr=cats.find(c=>c.id==="przelewy"); if(pr && !(pr.kw||[]).includes("exchanged to")){ pr.kw=(pr.kw||[]).concat(["exchanged to","exchanged from","wymiana walut"]); recat = true; } }
+  if(!s.kwAdd2){ const ADD={"miasto":["kfcdostawa","doner","kebab","zapiekanka","vemat","pizzeria","glovo","pyszne"],"zakupy":["vinted","tedi","dealz","textile","tanieuprawianie","action","pepco","sinsay"],"rozrywka":["nexusmods","paddle","aquapark","ovh","ovhcloud","playstation","steam","claude","anthropic","apple.com"],"transport":["urbancard","bilety","tvm","jakdojade"],"bank":["powiadamianie sms"]}; for(const [id,kws] of Object.entries(ADD)){ const c=cats.find(x=>x.id===id); if(c){ c.kw=c.kw||[]; for(const k of kws) if(!c.kw.includes(k)) c.kw.push(k); } } recat = true; }
   if(!cats.some(c=>c.id==="dlugi")){ const w=JSON.parse(JSON.stringify(d.cats.find(c=>c.id==="dlugi"))); const at=cats.findIndex(c=>c.id==="kredyty"); cats.splice(at<0?cats.length:at+1,0,w); recat = true; }
   if(!cats.some(c=>c.id==="wyplata")){ const w=JSON.parse(JSON.stringify(d.cats.find(c=>c.id==="wyplata"))); const at=cats.findIndex(c=>c.id==="przychody"); cats.splice(at<0?cats.length:at,0,w); const p=cats.find(c=>c.id==="przychody"); if(p) p.kw=(p.kw||[]).filter(k=>!["wynagrodzenie","pensja","wypłata","premia"].includes(k)); recat = true; }
   const sp = Object.assign(defaultSplit(), s.split||{}); sp.pct = Object.assign(defaultSplit().pct, (s.split&&s.split.pct)||{});
-  const out = { ...s, v:4, cats, learned: s.learned||{}, mappings: s.mappings||{}, imports: s.imports||[], balance: s.balance||null, split: sp };
+  const out = { ...s, kwAdd2:true, v:4, cats, learned: s.learned||{}, mappings: s.mappings||{}, imports: s.imports||[], balance: s.balance||null, split: sp };
   if(recat) out._recat = true;
   return out;
 }
@@ -641,7 +651,7 @@ function refundIds(){
 function balExplain(st,bal){
   const own = Object.values(st.perT||{}).reduce((a,v)=>a+v,0);
   const rf = refundIds(); const nRf = (S.months[S.month]||[]).filter(t=>rf.has(t.id)&&t.amount>0).length;
-  const tr = (S.months[S.month]||[]).filter(t=>!rf.has(t.id) && catById(t.cat).type==="transfer").sort((a,b)=>a.date.localeCompare(b.date));
+  const tr = (S.months[S.month]||[]).filter(t=>!rf.has(t.id) && isOwn(t)).sort((a,b)=>a.date.localeCompare(b.date));
   const trList = tr.length ? `<div class="jardet" style="margin:8px 0 0"><div class="small muted">Przelewy między Twoimi kontami (${tr.length})</div>${tr.map(t=>{ const c=catById(t.cat); return `<div class="r small">${ico(c.id,c.color)}<span class="muted num">${t.date.slice(8,10)}.${t.date.slice(5,7)}</span><span class="g">${esc(t.cp||t.desc)}</span><span class="num">${t.amount<0?"→ ":"← "}${PLN.format(Math.abs(t.amount))}</span></div>`; }).join("")}<div class="small muted" style="margin-top:4px">→ wyszło z konta · ← wróciło na konto</div></div>` : "";
   return `<div class="card" style="margin:0">
     <h2 style="margin:0 0 6px">Co to jest bilans?</h2>
@@ -652,6 +662,65 @@ function balExplain(st,bal){
     ${trList}
   </div>`;
 }
+// wyjście z jednego banku + wpływ do drugiego: ta sama kwota, do 3 dni, a opis wskazuje na przelew własny / doładowanie
+const OWN_HINT = /top.?up|doladowanie|doładowanie|przelew wlasny|przelew własny|miedzy rachunkami|między rachunkami|own account|revolut|credit agricole|from card|z karty/i;
+function ownPairIds(){
+  const all = allTx().filter(t=>t.bank); const sig = all.length+"|"+all.reduce((a,t)=>a+t.amount,0).toFixed(2);
+  if(ownPairIds._sig===sig) return ownPairIds._set;
+  const set = new Set(), rf = refundIds();
+  const ins = all.filter(t=>t.amount>0 && !rf.has(t.id));
+  for(const o of all.filter(t=>t.amount<0 && !rf.has(t.id)).sort((a,b)=>a.date.localeCompare(b.date))){
+    const i = ins.find(t=>!set.has(t.id) && t.bank!==o.bank && Math.abs(t.amount+o.amount)<0.005 && Math.abs(Date.parse(t.date)-Date.parse(o.date))<=3*864e5 && (OWN_HINT.test(o.cp+" "+o.desc) || OWN_HINT.test(t.cp+" "+t.desc)));
+    if(i){ set.add(o.id); set.add(i.id); }
+  }
+  ownPairIds._sig=sig; ownPairIds._set=set; return set;
+}
+const isOwn = t => catById(t.cat).type==="transfer" || ownPairIds().has(t.id);
+// stałe płatności: ten sam sprzedawca, podobna kwota (±15%), mniej więcej co miesiąc (25–35 dni)
+const SUB_BRANDS = /netflix|spotify|claude|anthropic|openai|chatgpt|apple\.?com|icloud|google|youtube|hbo|max\.com|disney|canal|player\.pl|prime video|amazon prime|xbox|game ?pass|ps ?plus|playstation plus|tidal|deezer|audible|storytel|legimi|empik go|ovh|nexusmods|patreon|twitch|discord|microsoft|adobe|dropbox|notion|github/i;
+const SUB_BILLS = ["telefon","dom","ubezpieczenia","kredyty","dlugi","bank"];
+const SUB_SKIP = ["miasto","spozywcze","paliwo","zakupy","inne","osoby","gotowka","przelewy","inwestycje","cel","warsztat","auto","transport","higiena","zdrowie"];
+function subKey(t){ const w = norm((t.cp&&t.cp.trim())?t.cp:t.desc||"").replace(/[^a-z0-9 ]/g," ").split(" ").filter(x=>x.length>=2 && !STOP.has(x) && !/^\d+$/.test(x)); return w[0]||""; }
+function subscriptions(){
+  const rf = refundIds(), g = {};
+  for(const t of allTx()){
+    if(t.amount>=0 || rf.has(t.id) || isOwn(t)) continue;
+    const c = catById(t.cat); if(c.type!=="expense") continue;
+    const k = subKey(t); if(!k) continue;
+    const txt = (t.cp||"")+" "+(t.desc||"");
+    let kind, key;
+    if(SUB_BRANDS.test(txt)){ kind="brand"; key=k+"|"+Math.round(-t.amount); }
+    else if(SUB_BILLS.includes(c.id)){ kind="bill"; key=k; }
+    else if(!SUB_SKIP.includes(c.id)){ kind="other"; key=k; }
+    else continue;
+    (g[key]=g[key]||{kind,list:[]}).list.push(t);
+  }
+  const out = [];
+  for(const {kind,list} of Object.values(g)){
+    list.sort((a,b)=>a.date.localeCompare(b.date));
+    const amts = list.map(t=>-t.amount).sort((a,b)=>a-b), med = amts[Math.floor(amts.length/2)];
+    let use = kind==="other" ? list.filter(t=>Math.abs(-t.amount-med)<=med*0.15) : list;
+    if(kind!=="brand"){
+      if(use.length<2) continue;
+      const gaps = use.slice(1).map((t,i)=>(Date.parse(t.date)-Date.parse(use[i].date))/864e5).sort((a,b)=>a-b);
+      const mg = gaps[Math.floor(gaps.length/2)];
+      if(mg<25 || mg>40) continue;
+    }
+    const last = use[use.length-1];
+    const active = (Date.now()-Date.parse(last.date))/864e5 <= 45;
+    out.push({name:last.cp||last.desc, amount: kind==="bill" ? -last.amount : med, last:last.date, n:use.length, cat:last.cat, active, bill: kind==="bill"});
+  }
+  return out.sort((a,b)=>(b.active-a.active)||(b.amount-a.amount));
+}
+function subsCard(){
+  const subs = subscriptions(); if(!subs.length) return "";
+  const act = subs.filter(x=>x.active), total = act.reduce((a,x)=>a+x.amount,0);
+  return `<div class="card"><h2>Stałe płatności i subskrypcje</h2>
+    <p class="small" style="margin:0">Co miesiąc ok. <b class="num">${PLN.format(total)}</b> (${act.length} aktywnych), czyli <b class="num">${PLN.format(total*12)}</b> rocznie.</p>
+    <div class="jardet" style="border:0;padding-left:0">${subs.map(x=>{ const c=catById(x.cat); return `<div class="r small" style="${x.active?"":"opacity:.55"}">${ico(c.id,c.color)}<span class="g"><b>${esc(x.name)}</b> <span class="muted">· ostatnio ${x.last.slice(8,10)}.${x.last.slice(5,7)} · ${x.n}×${x.active?"":" · chyba wyłączone"}</span></span><b class="num">${x.bill?"ost. ":""}${PLN.format(x.amount)}/mies.</b></div>`; }).join("")}</div>
+    <p class="muted small" style="margin:0">Rachunki (telefon, prąd) mają kwotę z ostatniego miesiąca. Dane sięgają ok. 3 miesięcy wstecz, więc rzadsze płatności mogą jeszcze nie być wykryte.</p>
+  </div>`;
+}
 function monthStats(ym){
   const items = S.months[ym]||[];
   const per = {}, perT = {}; let spent=0, income=0, outAll=0; const rf = refundIds();
@@ -659,6 +728,7 @@ function monthStats(ym){
     if(rf.has(t.id)) continue;
     const c = catById(t.cat);
     if(t.amount<0) outAll -= t.amount;
+    if(c.type!=="transfer" && ownPairIds().has(t.id)){ perT.przelewy = (perT.przelewy||0) - t.amount; continue; }
     if(c.type==="income"){ income += t.amount; continue; }
     if(c.type==="transfer"){ perT[c.id] = (perT[c.id]||0) - t.amount; continue; }
     per[c.id] = (per[c.id]||0) - t.amount;
@@ -734,8 +804,7 @@ function viewOverview(){
     </div>`;
   }).join("");
   const ms = allMonths().slice(-6);
-  const tot = ms.map(m=>monthStats(m).spent); const tmax = Math.max(1,...tot);
-  const trend = ms.length>1 ? `<div class="card"><h2>Wydatki w ostatnich miesiącach</h2><div class="trend">${ms.map((m,i)=>`<div class="col ${m===S.month?"on":""}" data-act="gomonth" data-m="${m}" title="${esc(monthName(m))}"><b class="num">${PLN0.format(tot[i])}</b><i style="height:${Math.max(2,tot[i]/tmax*80)}px"></i><span>${esc(monthShort(m))}</span></div>`).join("")}</div></div>` : "";
+  const trend = ms.length>1 ? trendCard(ms) : "";
   return `
   <div class="row spread">${monthBar()}<button class="btn" data-act="banksync">Pobierz z banku</button></div>
   <div class="tiles">
@@ -753,7 +822,21 @@ function viewOverview(){
     <p class="muted small">Kliknij kategorię, żeby zobaczyć jej transakcje. Limity miesięczne ustawisz w zakładce <a href="#kategorie">Kategorie</a>.</p>
   </div>
   ${transferCard(st)}
-  ${trend}`;
+  ${trend}
+  ${subsCard()}`;
+}
+function trendCard(ms){
+  const d = ms.map(m=>{ const x=monthStats(m); return {m, inc:x.income, out:x.spent, bal:x.income-x.spent}; });
+  const max = Math.max(1, ...d.map(x=>Math.max(x.inc,x.out)));
+  const avgOut = d.reduce((a,x)=>a+x.out,0)/d.length, avgBal = d.reduce((a,x)=>a+x.bal,0)/d.length;
+  return `<div class="card"><h2>Miesiąc po miesiącu</h2>
+    <div class="row small" style="gap:14px"><span class="row" style="gap:5px"><i style="width:10px;height:10px;border-radius:3px;background:var(--good)"></i>Wpływy</span><span class="row" style="gap:5px"><i style="width:10px;height:10px;border-radius:3px;background:var(--crit);opacity:.75"></i>Wydatki</span><span class="muted">Kliknij miesiąc, żeby go otworzyć</span></div>
+    <div class="trend2">${d.map(x=>`<div class="col ${x.m===S.month?"on":""}" data-act="gomonth" data-m="${x.m}" role="button" title="${esc(monthName(x.m))}">
+      <b class="num" style="color:${x.bal>=0?"var(--good)":"var(--crit)"}">${x.bal>=0?"+":""}${PLN0.format(x.bal)}</b>
+      <div class="bars"><i class="in" style="height:${Math.max(2,x.inc/max*110)}px" title="Wpływy ${PLN.format(x.inc)}"></i><i class="out" style="height:${Math.max(2,x.out/max*110)}px" title="Wydatki ${PLN.format(x.out)}"></i></div>
+      <span>${esc(monthShort(x.m))}</span></div>`).join("")}</div>
+    <p class="muted small" style="margin:6px 0 0">Średnio wydajesz <b class="num">${PLN0.format(avgOut)}</b> miesięcznie, a bilans wynosi średnio <b class="num" style="color:${avgBal>=0?"var(--good)":"var(--crit)"}">${avgBal>=0?"+":""}${PLN0.format(avgBal)}</b>. Liczba nad słupkami to bilans miesiąca.</p>
+  </div>`;
 }
 function transferCard(st){
   const ent = Object.entries(st.perT).filter(([,v])=>Math.abs(v)>0.004).sort((a,b)=>b[1]-a[1]);
@@ -791,7 +874,7 @@ function splitStats(ym){
   const income = incomes.reduce((a,t)=>a+t.amount,0);
   const act = {}; let un = 0; const unCats = {}; const rf = refundIds();
   for(const t of items){
-    if(rf.has(t.id)) continue;
+    if(rf.has(t.id) || ownPairIds().has(t.id)) continue;
     const c = catById(t.cat); if(c.type==="income") continue;
     if(c.jar && active.has(c.jar)) act[c.jar] = (act[c.jar]||0) - t.amount;
     else if(c.type==="expense"){ un -= t.amount; unCats[c.id] = (unCats[c.id]||0) - t.amount; }
@@ -799,7 +882,7 @@ function splitStats(ym){
   return {jars, incomes, income, act, un, unCats};
 }
 function jarDetail(j){
-  const rf=refundIds(); const items=(S.months[S.month]||[]).filter(t=>{ const c=catById(t.cat); return !rf.has(t.id) && c.type!=="income" && c.jar===j.id; }).sort((a,b)=>a.amount-b.amount);
+  const rf=refundIds(); const items=(S.months[S.month]||[]).filter(t=>{ const c=catById(t.cat); return !rf.has(t.id) && !ownPairIds().has(t.id) && c.type!=="income" && c.jar===j.id; }).sort((a,b)=>a.amount-b.amount);
   if(!items.length) return `<div class="jardet small muted">Brak transakcji w tej części w tym miesiącu.</div>`;
   const per={}; for(const t of items) per[t.cat]=(per[t.cat]||0)-t.amount;
   const cats=Object.entries(per).sort((a,b)=>b[1]-a[1]).map(([id,v])=>{ const c=catById(id); return `<div class="r">${ico(c.id,c.color)}<span class="g"><b>${esc(c.name)}</b></span><b class="num">${PLN.format(v)}</b></div>`; }).join("");
@@ -870,11 +953,28 @@ function goalProgress(){
 function catOptions(sel, withAll){
   return (withAll?`<option value="">Wszystkie kategorie</option>`:"") + S.settings.cats.map(c=>`<option value="${c.id}" ${c.id===sel?"selected":""}>${esc(c.name)}</option>`).join("");
 }
+function inneBulk(){
+  const g={};
+  for(const t of allTx()){ if(t.cat!=="inne"||t.manual) continue; const k=merchantKey(t); if(!k) continue; (g[k]=g[k]||{n:0,s:0,name:t.cp||t.desc}).n++; g[k].s+=t.amount; }
+  const rows=Object.entries(g).sort((a,b)=>Math.abs(b[1].s)-Math.abs(a[1].s));
+  if(!rows.length) return "";
+  return `<div class="card"><h2>Porządkuj „Inne” hurtem</h2>
+    <p class="muted small" style="margin:0">Wybierz kategorię raz dla całego sklepu lub osoby. Przypiszę wszystkie transakcje (ze wszystkich miesięcy) i zapamiętam na przyszłość.</p>
+    <div class="jardet" style="border:0;padding-left:0">${rows.map(([k,v])=>`<div class="r small"><span class="g"><b>${esc(v.name)}</b> <span class="muted">· ${v.n}× · ${PLN.format(Math.abs(v.s))}</span></span><select data-act="bulkcat" data-key="${esc(k)}" aria-label="Kategoria dla ${esc(v.name)}">${catOptions("inne")}</select></div>`).join("")}</div>
+  </div>`;
+}
+function bulkCat(key, cat){
+  if(!key || cat==="inne") return;
+  S.settings.learned[key]=cat; touchSettings();
+  const changed=new Set();
+  for(const [ym,items] of Object.entries(S.months)) for(const x of items) if(!x.manual && merchantKey(x)===key){ x.cat=cat; changed.add(ym); }
+  changed.forEach(saveMonth); render();
+}
 function viewTx(){
   const items = (S.months[S.month]||[]).slice().sort((a,b)=>b.date.localeCompare(a.date));
   const q = norm(S.q);
   const rf = refundIds();
-  const kindOk = t => !S.kind || !rf.has(t.id) && (S.kind==="in" ? catById(t.cat).type==="income" : catById(t.cat).type==="expense");
+  const kindOk = t => !S.kind || !rf.has(t.id) && !ownPairIds().has(t.id) && (S.kind==="in" ? catById(t.cat).type==="income" : catById(t.cat).type==="expense");
   const list = items.filter(t=>kindOk(t) && (!S.cat||t.cat===S.cat) && (!q || norm(t.cp+" "+t.desc).includes(q)));
   const sum = list.reduce((a,t)=>a+t.amount,0);
   return `
@@ -890,6 +990,7 @@ function viewTx(){
     </div>
     <div class="row"><button class="btn primary" data-act="addtx">Dodaj</button><button class="btn" data-act="addform">Anuluj</button></div>
   </div>
+  ${S.cat==="inne"?inneBulk():""}
   <div class="card">
     <div class="row">
       <input type="search" id="q" placeholder="Szukaj (np. orlen)" value="${esc(S.q)}" style="flex:1;min-width:160px" aria-label="Szukaj">
@@ -900,7 +1001,7 @@ function viewTx(){
       const c = catById(t.cat);
       return `<div class="tx">
         <div class="d num">${t.date.slice(8,10)}.${t.date.slice(5,7)}</div>
-        <div class="t"><div class="cp">${esc(t.cp||t.desc)}${rf.has(t.id)?` <span class="chip good">↩ zwrócone</span>`:""}</div>${t.cp&&t.desc?`<div class="ds">${esc(t.desc)}</div>`:""}</div>
+        <div class="t"><div class="cp">${esc(t.cp||t.desc)}${rf.has(t.id)?` <span class="chip good">↩ zwrócone</span>`:ownPairIds().has(t.id)?` <span class="chip">⇄ między Twoimi kontami</span>`:""}</div>${t.cp&&t.desc?`<div class="ds">${esc(t.desc)}</div>`:""}</div>
         <div class="a num ${t.amount>0?"plus":""}">${t.amount>0?"+":""}${PLN.format(t.amount)}</div>
         <div class="ctl">${ico(c.id,c.color)}<select data-act="setcat" data-id="${t.id}" aria-label="Kategoria">${catOptions(t.cat)}</select>
         ${t.manual?`<span class="muted small">ustawione ręcznie</span>`:""}
@@ -1066,6 +1167,7 @@ document.addEventListener("change", e=>{
   if(el.id==="file" && el.files[0]){ readFile(el.files[0]); el.value=""; }
   if(el.id==="bfile" && el.files[0]){ restoreBackup(el.files[0]); el.value=""; }
   if(el.dataset && el.dataset.act==="setcat") setCat(el.dataset.id, el.value);
+  if(el.dataset && el.dataset.act==="bulkcat") bulkCat(el.dataset.key, el.value);
 });
 
 function findTx(id){ for(const [ym,items] of Object.entries(S.months)){ const t=items.find(x=>x.id===id); if(t) return {t,ym}; } return null; }
