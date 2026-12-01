@@ -800,7 +800,7 @@ function viewPeople(){
     h += `<div class="catrow jarrow" data-act="openperson" data-id="${esc(p.key)}" role="button" aria-expanded="${open}">
       <span class="name"><span class="ico" style="background:var(--accent-soft)">👤</span>${esc(titleCase(p.name))}</span>
       <span class="num small">${p.out?`<span style="color:var(--crit)">−${PLN0.format(p.out)}</span>`:""} ${p.inn?`<span style="color:var(--good)">+${PLN0.format(p.inn)}</span>`:""}</span>
-      <span class="small muted" style="grid-column:1 / -1">${p.list.length} przelewów · ${chip} <span class="muted">${open?"▲ zwiń":"▼ szczegóły"}</span></span>
+      <span class="small muted" style="grid-column:1 / -1">${p.list.length} ${p.list.length===1?"przelew":[2,3,4].includes(p.list.length%10)&&![12,13,14].includes(p.list.length%100)?"przelewy":"przelewów"} · ${chip} <span class="muted">${open?"▲ zwiń":"▼ szczegóły"}</span></span>
     </div>`;
     if(open){
       const others = ps.filter(x=>x.key!==p.key);
@@ -829,13 +829,13 @@ function viewYear(){
   const rf = refundIds();
   const txs = allTx().filter(t=>t.date.startsWith(y) && !rf.has(t.id) && !isOwn(t));
   const exp = txs.filter(t=>t.amount<0 && catById(t.cat).type==="expense");
-  const shops = {}; for(const t of exp){ const k=merchantKey(t)||t.cp; (shops[k]=shops[k]||{name:t.cp,s:0,n:0}).s-=t.amount; shops[k].n++; }
+  const shops = {}; for(const t of exp){ const k=merchantKey(t)||t.cp; (shops[k]=shops[k]||{name:t.cp||t.desc||k,s:0,n:0}).s-=t.amount; shops[k].n++; }
   const topShops = Object.values(shops).sort((a,b)=>b.s-a.s).slice(0,5);
   const topCats = Object.entries(per).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]).slice(0,5);
   const big = exp.slice().sort((a,b)=>a.amount-b.amount)[0];
   const best = stats.slice().sort((a,b)=>(b.income-b.spent)-(a.income-a.spent))[0], worst = stats.slice().sort((a,b)=>a.spent-b.spent).reverse()[0];
   const subs = subscriptions().filter(x=>x.active).reduce((a,x)=>a+x.amount,0);
-  const days = Math.max(1, Math.round((Math.min(Date.now(), Date.parse(y+"-12-31")) - Date.parse(ms[0]+"-01"))/864e5)+1);
+  const ds = txs.map(t=>t.date).sort(); const days = ds.length ? Math.max(1, Math.round((Date.parse(ds[ds.length-1])-Date.parse(ds[0]))/864e5)+1) : 1;
   const row = (icon,label,val,sub) => `<div class="r"><span class="ico" style="background:var(--accent-soft)">${icon}</span><span class="g"><b>${label}</b>${sub?` <span class="muted small">${sub}</span>`:""}</span><b class="num">${val}</b></div>`;
   h += `<div class="card"><h2>📅 Twój rok ${y}</h2>
     <p class="muted small" style="margin:0">Dane od ${esc(monthName(ms[0]).toLowerCase())} do ${esc(monthName(ms[ms.length-1]).toLowerCase())} (${ms.length} mies.) — tyle udostępnił bank.</p>
