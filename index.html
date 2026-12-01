@@ -188,7 +188,7 @@ const DEFAULT_CATS = [
   {id:"osoby", name:"Przelewy do osób", color:"#c4708f", type:"expense", kw:["przelew na telefon"]},
   {id:"bank", name:"Opłaty bankowe", color:"#8e8e8e", type:"expense", kw:["serwis tekstowy","opłata za sms","opłata za kartę","opłata za prowadzenie","prowizja"]},
   {id:"inne", name:"Inne", color:"#9aa5a1", type:"expense", kw:[]},
-  {id:"przelewy", name:"Oszczędności i przelewy własne", color:"#7d8ea3", type:"transfer", kw:["przelew własny","przelew wewnętrzny","przelew w ramach konta","między rachunkami","na rachunek własny","rachunku oszczędnościowego","konto oszczędnościowe","oszczędności","lokata","revolut"]},
+  {id:"przelewy", name:"Oszczędności i przelewy własne", color:"#7d8ea3", type:"transfer", kw:["exchanged to","exchanged from","wymiana walut","przelew własny","przelew wewnętrzny","przelew w ramach konta","między rachunkami","na rachunek własny","rachunku oszczędnościowego","konto oszczędnościowe","oszczędności","lokata","revolut"]},
   {id:"inwestycje", name:"Inwestycje", color:"#3a8fb7", type:"transfer", kw:["xtb","obligacje","etoro","trading212"]},
   {id:"cel", name:"Odłożone na bliski cel", color:"#c08a1e", type:"transfer", kw:[]},
   {id:"wyplata", name:"Wypłata", color:"#1f6b3f", type:"income", kw:["wynagrodzenie","pensja","premia"]},
@@ -591,6 +591,7 @@ function mergeSettings(s){
     for(const c of cats) if(c.jar===undefined) c.jar = JAR_DEFAULT[c.id]||"";
     recat = true;
   }
+  { const pr=cats.find(c=>c.id==="przelewy"); if(pr && !(pr.kw||[]).includes("exchanged to")){ pr.kw=(pr.kw||[]).concat(["exchanged to","exchanged from","wymiana walut"]); recat = true; } }
   if(!cats.some(c=>c.id==="dlugi")){ const w=JSON.parse(JSON.stringify(d.cats.find(c=>c.id==="dlugi"))); const at=cats.findIndex(c=>c.id==="kredyty"); cats.splice(at<0?cats.length:at+1,0,w); recat = true; }
   if(!cats.some(c=>c.id==="wyplata")){ const w=JSON.parse(JSON.stringify(d.cats.find(c=>c.id==="wyplata"))); const at=cats.findIndex(c=>c.id==="przychody"); cats.splice(at<0?cats.length:at,0,w); const p=cats.find(c=>c.id==="przychody"); if(p) p.kw=(p.kw||[]).filter(k=>!["wynagrodzenie","pensja","wypłata","premia"].includes(k)); recat = true; }
   const sp = Object.assign(defaultSplit(), s.split||{}); sp.pct = Object.assign(defaultSplit().pct, (s.split&&s.split.pct)||{});
