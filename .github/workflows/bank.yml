@@ -1,7 +1,6 @@
 name: Bank
 on:
-  schedule:
-    - cron: "17 */4 * * *"   # co 4 godziny
+  # automat przeniesiony na Cloudflare (cloudflare/worker.js) — tutaj tylko ręczne uruchamianie
   workflow_dispatch:
     inputs:
       action:

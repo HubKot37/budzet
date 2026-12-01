@@ -554,11 +554,101 @@ async function bankDecrypt(raw, pass){
   const pt = await crypto.subtle.decrypt({name:"AES-GCM", iv:b64u8(raw.iv)}, key, b64u8(raw.data));
   return JSON.parse(new TextDecoder().decode(pt));
 }
+// ---------- tryb Cloudflare (własny serwer: dane, logowanie do banku, powiadomienia) ----------
+const CLOUD = location.hostname.endsWith(".workers.dev");
+let _apiKey = null;
+async function apiKey(){
+  const pass = localStorage.getItem(BANK_PASS_KEY); if(!pass) return null;
+  if(_apiKey && _apiKey.p===pass) return _apiKey.k;
+  const h = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("budzet|"+pass)))].map(b=>b.toString(16).padStart(2,"0")).join("");
+  _apiKey = {p:pass, k:h}; return h;
+}
+async function api(path, opt){
+  const k = await apiKey();
+  return fetch(path, Object.assign({cache:"no-store"}, opt||{}, {headers:Object.assign({"x-key":k||""}, (opt&&opt.headers)||{})}));
+}
+async function cloudSync(){
+  if(!CLOUD) return;
+  try{ const r = await api("/api/sync", {method:"POST"}); if(r.status===401) S.bank={err:"Złe hasło do danych."}; }catch(e){}
+}
+async function cloudLink(bank){
+  try{
+    const r = await api("/api/link?bank="+encodeURIComponent(bank)); const j = await r.json();
+    if(!r.ok) throw new Error(j.error||r.status);
+    location.href = j.url;
+  }catch(e){ flash("Nie udało się otworzyć logowania do banku: "+String(e.message||e).replace(/^.*?(\{.*message":"([^"]+).*)?$/,"$2")); }
+}
+// ---------- powiadomienia ----------
+S.push = {};
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+function u8FromB64u(s){ const b = atob(s.replace(/-/g,"+").replace(/_/g,"/") + "===".slice((s.length+3)%4)); return Uint8Array.from(b, c=>c.charCodeAt(0)); }
+async function pushState(){
+  if(!("serviceWorker" in navigator) || !("PushManager" in window)) return {sup:false};
+  const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription();
+  return {sup:true, perm: Notification.permission, on: !!sub, sub};
+}
+async function pushEnable(){
+  try{
+    const perm = await Notification.requestPermission();
+    if(perm!=="granted"){ flash("Bez zgody na powiadomienia nie mogę ich wysyłać. Zmienisz to w Ustawieniach telefonu."); return; }
+    const reg = await navigator.serviceWorker.ready;
+    const {key} = await (await fetch("/api/push/key")).json();
+    const sub = await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:u8FromB64u(key)});
+    const r = await api("/api/push/subscribe", {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify(sub.toJSON())});
+    if(!r.ok) throw new Error(r.status);
+    await api("/api/push/test", {method:"POST"});
+    flash("Powiadomienia włączone — wysłałem próbne.");
+  }catch(e){ flash("Nie udało się włączyć powiadomień ("+(e.message||e)+")."); }
+  S.push = await pushState(); render();
+}
+async function pushDisable(){
+  const st = await pushState();
+  if(st.sub){ await api("/api/push/unsubscribe", {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({endpoint:st.sub.endpoint})}); await st.sub.unsubscribe(); }
+  S.push = await pushState(); render();
+}
+async function pushLoad(){
+  if(!CLOUD || !localStorage.getItem(BANK_PASS_KEY)) return;
+  S.push = await pushState().catch(()=>({sup:false}));
+  try{ const r = await api("/api/notify"); if(r.ok) S.notifyCfg = await r.json(); }catch(e){}
+  if(S.view==="import") render();
+}
+async function notifySave(){
+  const c = {minOut: +($("#nt-min").value||0), income: $("#nt-in").checked, consent: $("#nt-cons").checked, all: $("#nt-all").checked};
+  const r = await api("/api/notify", {method:"PUT", headers:{"content-type":"application/json"}, body:JSON.stringify(c)});
+  if(r.ok){ S.notifyCfg = await r.json(); flash("Zapisane."); }
+}
+function viewPush(){
+  if(!CLOUD || !localStorage.getItem(BANK_PASS_KEY)) return "";
+  const P = S.push||{}, C = S.notifyCfg||{minOut:100,income:true,consent:true,all:false};
+  let h = `<div class="card"><h2>🔔 Powiadomienia</h2>`;
+  if(isIOS && !isStandalone()){
+    h += `<p class="small" style="margin:0">Na iPhonie powiadomienia działają, gdy aplikacja jest dodana do ekranu początkowego:</p>
+      <ol class="steps small"><li>Otwórz tę stronę w <b>Safari</b>.</li><li>Stuknij <b>Udostępnij</b> (kwadrat ze strzałką) → <b>Do ekranu początkowego</b>.</li><li>Otwórz aplikację z ikony na ekranie, wejdź tutaj i włącz powiadomienia.</li></ol>`;
+  } else if(P.sup===false){
+    h += `<p class="small muted" style="margin:0">Ta przeglądarka nie obsługuje powiadomień.</p>`;
+  } else if(!P.on){
+    h += `<p class="small" style="margin:0">Dostaniesz wiadomość o wpływach, większych wydatkach i wygasającej zgodzie banku — nawet gdy aplikacja jest zamknięta.</p>
+      ${P.perm==="denied"?`<div class="banner warn small">Powiadomienia są zablokowane w ustawieniach telefonu/przeglądarki. Odblokuj je dla tej aplikacji.</div>`:""}
+      <div class="row"><button class="btn primary" data-act="pushon">Włącz powiadomienia</button></div>`;
+  } else {
+    h += `<p class="small" style="margin:0">✅ Włączone na tym urządzeniu. Bank sprawdzam 4 razy dziennie (więcej nie pozwalają przepisy PSD2) i zawsze, gdy klikniesz „Pobierz teraz”.</p>
+      <div class="maps">
+        <label class="row small" style="gap:8px;flex-direction:row"><input type="checkbox" id="nt-in" ${C.income?"checked":""}> Wpływy (od 50 zł)</label>
+        <label class="row small" style="gap:8px;flex-direction:row"><input type="checkbox" id="nt-all" ${C.all?"checked":""}> Każdy wydatek</label>
+        <label for="nt-min">Wydatki od (zł)<input type="number" id="nt-min" min="0" step="10" value="${+C.minOut||0}"></label>
+        <label class="row small" style="gap:8px;flex-direction:row"><input type="checkbox" id="nt-cons" ${C.consent?"checked":""}> Wygasająca zgoda banku</label>
+      </div>
+      <div class="row"><button class="btn primary" data-act="notifysave">Zapisz</button><button class="btn" data-act="pushtest">Wyślij próbne</button><button class="btn ghost" data-act="pushoff">Wyłącz na tym urządzeniu</button></div>`;
+  }
+  return h + `</div>`;
+}
+
 async function bankSync(manual){
   const pass = localStorage.getItem(BANK_PASS_KEY);
   if(!pass || !(window.crypto && crypto.subtle)) { if(manual) render(); return; }
   let raw;
-  try{ const r = await fetch(BANK_FILE+"?t="+Date.now(), {cache:"no-store"}); if(!r.ok){ S.bank={err:"Bank nie jest jeszcze połączony (brak pliku z danymi)."}; if(manual) render(); return; } raw = await r.json(); }
+  try{ const r = CLOUD ? await api("/api/bank") : await fetch(BANK_FILE+"?t="+Date.now(), {cache:"no-store"}); if(r.status===401){ S.bank={err:"Złe hasło do danych z banku."}; render(); return; } if(!r.ok){ S.bank={err:"Bank nie jest jeszcze połączony."}; if(manual) render(); return; } raw = await r.json(); }
   catch(e){ S.bank={err:"Brak internetu — spróbuję przy następnym uruchomieniu."}; if(manual) render(); return; }
   let st;
   try{ st = await bankDecrypt(raw, pass); }
@@ -619,7 +709,9 @@ function viewBank(){
   let h = `<div class="card"><h2>Automatycznie z banku</h2>`;
   if(S.bankCode) h += `<div class="banner">Bank zwrócił kod logowania. Skopiuj go i wklej w GitHub → Actions → <b>Bank</b> → Run workflow (akcja <b>session</b>):<br><code style="word-break:break-all">${esc(S.bankCode)}</code><br><button class="btn primary small" data-act="copycode">Kopiuj kod</button></div>`;
   if(!has){
-    h += `<p class="muted small">Wpisz hasło, które ustawiłeś jako sekret <b>BANK_PASSPHRASE</b> na GitHubie. Zapisze się tylko w tym telefonie.</p>
+    if(CLOUD) h += `<p class="muted small">Wpisz swoje hasło do danych z banku. Zapisze się tylko w tym urządzeniu.</p>
+      <div class="row"><input id="bankpass" type="password" autocomplete="off" placeholder="Hasło do danych z banku"><button class="btn primary" data-act="bankpass">Połącz</button></div>`;
+    else h += `<p class="muted small">Wpisz hasło, które ustawiłeś jako sekret <b>BANK_PASSPHRASE</b> na GitHubie. Zapisze się tylko w tym telefonie.</p>
       <p class="muted small">Konfigurujesz pierwszy raz? Instrukcja: plik <b>BANK.md</b> w repozytorium. Twój adres powrotu do Enable Banking: <code>${esc(location.origin+location.pathname)}</code></p>
       <div class="row"><input id="bankpass" type="password" autocomplete="off" placeholder="Hasło do danych z banku"><button class="btn primary" data-act="bankpass">Połącz</button></div>`;
   } else {
@@ -630,6 +722,7 @@ function viewBank(){
       h += (B.notes||[]).map(n=>`<div class="banner warn small">${esc(n)}</div>`).join("");
     }
     h += `<div class="row"><button class="btn primary" data-act="banksync">Pobierz teraz</button><button class="btn ghost" data-act="bankforget">Zmień hasło</button></div>`;
+    if(CLOUD) h += `<div class="row small" style="gap:6px"><span class="muted">Połącz lub odnów zgodę:</span><button class="btn" data-act="banklink" data-id="ca">🏦 Credit Agricole</button><button class="btn" data-act="banklink" data-id="revolut">🏦 Revolut</button><button class="btn ghost" data-act="banklink">➕ Inny bank</button></div>`;
   }
   return h + `</div>`;
 }
@@ -681,10 +774,11 @@ async function ghApi(path, opt){
 }
 async function syncPull(){
   const pass = localStorage.getItem(BANK_PASS_KEY); const ri = repoInfo();
-  if(!pass || !ri || S.demo || !(window.crypto && crypto.subtle)) return;
+  if(!pass || (!ri && !CLOUD) || S.demo || !(window.crypto && crypto.subtle)) return;
   let raw = null;
   try{
-    if(localStorage.getItem(SYNC_TOKEN_KEY)){
+    if(CLOUD){ const r = await api("/api/settings"); if(r.ok) raw = await r.json(); }
+    else if(localStorage.getItem(SYNC_TOKEN_KEY)){
       const r = await ghApi("contents/"+SYNC_FILE, {headers:{"Accept":"application/vnd.github.raw+json"}});
       if(r.status===401||r.status===403){ S.sync={err:"Token do synchronizacji wygasł albo nie ma uprawnień — wpisz nowy."}; render(); return; }
       if(r.ok) raw = await r.json();
@@ -692,7 +786,7 @@ async function syncPull(){
       const r = await fetch(SYNC_FILE+"?t="+Date.now(), {cache:"no-store"}); if(r.ok) raw = await r.json();
     }
   }catch(e){ return; }
-  if(!raw){ S.sync={...S.sync, none:true}; if(localStorage.getItem(SYNC_TOKEN_KEY)) syncPush(); return; }
+  if(!raw){ S.sync={...S.sync, none:true}; if(CLOUD || localStorage.getItem(SYNC_TOKEN_KEY)) syncPush(); return; }
   if(raw.savedAt && S.settings.syncAt && raw.savedAt <= S.settings.syncAt){ S.sync={ok:true, at:raw.savedAt}; return; }
   let p; try{ p = await bankDecrypt(raw, pass); }catch(e){ S.sync={err:"Ustawienia w chmurze są zaszyfrowane innym hasłem."}; render(); return; }
   S.syncApplying = true;
@@ -706,16 +800,21 @@ async function syncPull(){
 }
 let syncTimer = null;
 function syncSchedule(){
-  if(S.syncApplying || S.demo || !localStorage.getItem(SYNC_TOKEN_KEY) || !repoInfo()) return;
+  if(S.syncApplying || S.demo || (!CLOUD && (!localStorage.getItem(SYNC_TOKEN_KEY) || !repoInfo()))) return;
   clearTimeout(syncTimer); syncTimer = setTimeout(syncPush, 4000);
 }
 async function syncPush(force){
   const pass = localStorage.getItem(BANK_PASS_KEY), tok = localStorage.getItem(SYNC_TOKEN_KEY);
-  if(!pass || !tok || !repoInfo() || S.demo) return;
+  if(!pass || S.demo || (!CLOUD && (!tok || !repoInfo()))) return;
   const p = syncPayload(), h = syncHash(p);
   if(!force && h===S.settings.syncHash) return;
   try{
     const enc = await syncEncrypt(p, pass); enc.savedAt = new Date().toISOString();
+    if(CLOUD){
+      const r = await api("/api/settings", {method:"PUT", headers:{"content-type":"application/json"}, body:JSON.stringify(enc)});
+      if(!r.ok){ S.sync={err:"Nie udało się zapisać ustawień ("+r.status+")."}; return; }
+      S.settings.syncAt = enc.savedAt; S.settings.syncHash = h; writeLocal(); S.sync = {ok:true, at:enc.savedAt, pushed:true}; return;
+    }
     let sha;
     const g = await ghApi("contents/"+SYNC_FILE);
     if(g.status===401||g.status===403){ S.sync={err:"Token do synchronizacji wygasł albo nie ma uprawnień — wpisz nowy."}; render(); return; }
@@ -729,6 +828,7 @@ async function syncPush(force){
   }catch(e){ S.sync={err:"Brak internetu — wyślę ustawienia później."}; }
 }
 function viewSync(){
+  if(CLOUD) return `<div class="card"><h2>Ustawienia na wszystkich urządzeniach</h2><p class="muted small" style="margin:0">Kategorie, poprawki i podział zapisują się zaszyfrowane na Twoim serwerze. Na innym telefonie lub komputerze otwórz ten sam adres i wpisz to samo hasło.</p>${S.settings.syncAt?`<p class="small" style="margin:0">Ostatni zapis: <b>${new Date(S.settings.syncAt).toLocaleString("pl-PL")}</b></p>`:""}${(S.sync||{}).err?`<div class="banner warn small">${esc(S.sync.err)}</div>`:""}</div>`;
   if(!repoInfo()) return "";
   const has = !!localStorage.getItem(SYNC_TOKEN_KEY), Y = S.sync||{};
   let h = `<div class="card"><h2>Ustawienia na wszystkich urządzeniach</h2>
@@ -864,7 +964,9 @@ function shortcuts(){
 // ---------- start ----------
 function start(){
   const q = new URLSearchParams(location.search);
-  if(q.get("code")){ S.bankCode = q.get("code"); history.replaceState(null, "", location.pathname + "#import"); }
+  if(q.get("linked")){ const n=q.get("linked"); history.replaceState(null, "", location.pathname + "#import"); setTimeout(()=>flash("Połączono: "+n+". Pobieram transakcje…"), 300); setTimeout(()=>bankSync(true), 4000); }
+  else if(q.get("bankerr")){ const n=q.get("bankerr"); history.replaceState(null, "", location.pathname + "#import"); setTimeout(()=>flash("Nie udało się połączyć z bankiem: "+n), 300); }
+  else if(q.get("code")){ S.bankCode = q.get("code"); history.replaceState(null, "", location.pathname + "#import"); }
   else if(q.get("error")){ history.replaceState(null, "", location.pathname + "#import"); setTimeout(()=>flash("Bank nie wydał zgody: "+(q.get("error_description")||q.get("error"))), 300); }
   route();
   const data = readLocal();
@@ -878,7 +980,7 @@ function start(){
   S.loaded = true;
   try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
   render();
-  bankSync(false).then(()=>syncPull());
+  bankSync(false).then(()=>syncPull()).then(()=>pushLoad());
   document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible") bankSync(false).then(()=>syncPull()); });
   if("serviceWorker" in navigator && location.protocol==="https:"){ navigator.serviceWorker.register("sw.js").catch(()=>{}); }
 }
@@ -1351,6 +1453,7 @@ function viewTx(){
 
 function viewImport(){
   let h = viewBank();
+  h += viewPush();
   if(localStorage.getItem(BANK_PASS_KEY)) h += viewSync();
   h += `<div class="card">
     <h2>Uzupełnij z pliku CSV</h2>
@@ -1486,8 +1589,13 @@ document.addEventListener("click", e=>{
   if(a==="pick") $("#file").click();
   if(a==="openjar"){ S.jarOpen = S.jarOpen===el.dataset.id ? null : el.dataset.id; render(); }
   if(a==="backup") downloadBackup();
-  if(a==="bankpass"){ const v=($("#bankpass").value||"").trim(); if(!v) return; localStorage.setItem(BANK_PASS_KEY, v); bankSync(true); }
-  if(a==="banksync") bankSync(true).then(()=>syncPull());
+  if(a==="bankpass"){ const v=($("#bankpass").value||"").trim(); if(!v) return; localStorage.setItem(BANK_PASS_KEY, v); bankSync(true).then(()=>syncPull()).then(()=>pushLoad()); }
+  if(a==="banksync"){ if(CLOUD){ el.disabled=true; el.textContent="Pobieram…"; } cloudSync().then(()=>bankSync(true)).then(()=>syncPull()); }
+  if(a==="banklink") cloudLink(el.dataset.id || (prompt("Nazwa banku (np. PKO, mBank, Pekao):")||""));
+  if(a==="pushon") pushEnable();
+  if(a==="pushoff") pushDisable();
+  if(a==="pushtest") api("/api/push/test",{method:"POST"}).then(r=>r.json()).then(j=>flash(j.sent?"Wysłane — sprawdź telefon.":"Brak urządzeń z włączonymi powiadomieniami."));
+  if(a==="notifysave") notifySave();
   if(a==="syncon"){ const v=($("#synctok").value||"").trim(); if(!v) return; localStorage.setItem(SYNC_TOKEN_KEY, v); S.sync={}; syncPull().then(()=>syncPush(true)).then(()=>{ if(!S.sync.err) flash("Synchronizacja włączona."); render(); }); }
   if(a==="syncnow") syncPush(true).then(()=>{ render(); if(!S.sync.err) flash("Ustawienia wysłane."); });
   if(a==="syncoff"){ localStorage.removeItem(SYNC_TOKEN_KEY); S.sync={}; render(); }

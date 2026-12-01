@@ -1,0 +1,20 @@
+name = "budzet"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+workers_dev = true
+
+# 4 razy na dobę (limit PSD2 dla pobierania bez użytkownika): ok. 6:05, 12:05, 18:05, 23:05 czasu polskiego (zimą)
+[triggers]
+crons = ["5 5,11,17,22 * * *"]
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/callback"]
+
+[[kv_namespaces]]
+binding = "DATA"
+id = "b5c9f62cdd65404393e67db33da0909b"
+
+[vars]
+VAPID_SUBJECT = "https://budzet.budzet-slqwp.workers.dev"
