@@ -622,10 +622,26 @@ function route(){
 window.addEventListener("hashchange",()=>{ route(); render(); window.scrollTo(0,0); });
 
 // ---------- obliczenia ----------
+// zakup + zwrot tej samej kwoty od tego samego sprzedawcy (do 90 dni później) = znoszą się, nie liczą się do wydatków ani wpływów
+function refundIds(){
+  const all = allTx(); const sig = all.length+"|"+all.reduce((a,t)=>a+t.amount,0).toFixed(2);
+  if(refundIds._sig===sig) return refundIds._set;
+  const key = t => merchantKey(t) || norm(t.cp||t.desc||"");
+  const set = new Set();
+  const buys = all.filter(t=>t.amount<0).sort((a,b)=>a.date.localeCompare(b.date));
+  for(const r of all.filter(t=>t.amount>0).sort((a,b)=>a.date.localeCompare(b.date))){
+    const k = key(r); if(!k) continue;
+    const rd = Date.parse(r.date);
+    const b = buys.find(b=>!set.has(b.id) && Math.abs(b.amount+r.amount)<0.005 && key(b)===k && Date.parse(b.date)<=rd && rd-Date.parse(b.date)<=90*86400e3);
+    if(b){ set.add(b.id); set.add(r.id); }
+  }
+  refundIds._sig=sig; refundIds._set=set; return set;
+}
 function monthStats(ym){
   const items = S.months[ym]||[];
-  const per = {}, perT = {}; let spent=0, income=0, outAll=0;
+  const per = {}, perT = {}; let spent=0, income=0, outAll=0; const rf = refundIds();
   for(const t of items){
+    if(rf.has(t.id)) continue;
     const c = catById(t.cat);
     if(t.amount<0) outAll -= t.amount;
     if(c.type==="income"){ income += t.amount; continue; }
@@ -757,8 +773,9 @@ function splitStats(ym){
   const items = S.months[ym]||[]; const jars = jarList(); const active = new Set(jars.map(j=>j.id));
   const incomes = items.filter(t=>t.cat==="wyplata" && t.amount>0).sort((a,b)=>a.date.localeCompare(b.date));
   const income = incomes.reduce((a,t)=>a+t.amount,0);
-  const act = {}; let un = 0; const unCats = {};
+  const act = {}; let un = 0; const unCats = {}; const rf = refundIds();
   for(const t of items){
+    if(rf.has(t.id)) continue;
     const c = catById(t.cat); if(c.type==="income") continue;
     if(c.jar && active.has(c.jar)) act[c.jar] = (act[c.jar]||0) - t.amount;
     else if(c.type==="expense"){ un -= t.amount; unCats[c.id] = (unCats[c.id]||0) - t.amount; }
@@ -766,7 +783,7 @@ function splitStats(ym){
   return {jars, incomes, income, act, un, unCats};
 }
 function jarDetail(j){
-  const items=(S.months[S.month]||[]).filter(t=>{ const c=catById(t.cat); return c.type!=="income" && c.jar===j.id; }).sort((a,b)=>a.amount-b.amount);
+  const rf=refundIds(); const items=(S.months[S.month]||[]).filter(t=>{ const c=catById(t.cat); return !rf.has(t.id) && c.type!=="income" && c.jar===j.id; }).sort((a,b)=>a.amount-b.amount);
   if(!items.length) return `<div class="jardet small muted">Brak transakcji w tej części w tym miesiącu.</div>`;
   const per={}; for(const t of items) per[t.cat]=(per[t.cat]||0)-t.amount;
   const cats=Object.entries(per).sort((a,b)=>b[1]-a[1]).map(([id,v])=>{ const c=catById(id); return `<div class="r">${ico(c.id,c.color)}<span class="g"><b>${esc(c.name)}</b></span><b class="num">${PLN.format(v)}</b></div>`; }).join("");
@@ -840,7 +857,8 @@ function catOptions(sel, withAll){
 function viewTx(){
   const items = (S.months[S.month]||[]).slice().sort((a,b)=>b.date.localeCompare(a.date));
   const q = norm(S.q);
-  const kindOk = t => !S.kind || (S.kind==="in" ? catById(t.cat).type==="income" : catById(t.cat).type==="expense");
+  const rf = refundIds();
+  const kindOk = t => !S.kind || !rf.has(t.id) && (S.kind==="in" ? catById(t.cat).type==="income" : catById(t.cat).type==="expense");
   const list = items.filter(t=>kindOk(t) && (!S.cat||t.cat===S.cat) && (!q || norm(t.cp+" "+t.desc).includes(q)));
   const sum = list.reduce((a,t)=>a+t.amount,0);
   return `
@@ -866,7 +884,7 @@ function viewTx(){
       const c = catById(t.cat);
       return `<div class="tx">
         <div class="d num">${t.date.slice(8,10)}.${t.date.slice(5,7)}</div>
-        <div class="t"><div class="cp">${esc(t.cp||t.desc)}</div>${t.cp&&t.desc?`<div class="ds">${esc(t.desc)}</div>`:""}</div>
+        <div class="t"><div class="cp">${esc(t.cp||t.desc)}${rf.has(t.id)?` <span class="chip good">↩ zwrócone</span>`:""}</div>${t.cp&&t.desc?`<div class="ds">${esc(t.desc)}</div>`:""}</div>
         <div class="a num ${t.amount>0?"plus":""}">${t.amount>0?"+":""}${PLN.format(t.amount)}</div>
         <div class="ctl">${ico(c.id,c.color)}<select data-act="setcat" data-id="${t.id}" aria-label="Kategoria">${catOptions(t.cat)}</select>
         ${t.manual?`<span class="muted small">ustawione ręcznie</span>`:""}
