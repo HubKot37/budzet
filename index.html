@@ -425,6 +425,7 @@ function save(id){
   if(S.demo) return;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(writeLocal, 150);
+  if(typeof syncSchedule==="function") syncSchedule();
 }
 function writeLocal(){
   try{
@@ -551,6 +552,118 @@ function viewBank(){
   return h + `</div>`;
 }
 
+// ---------- synchronizacja ustawień między urządzeniami (zaszyfrowany plik w repo) ----------
+const SYNC_TOKEN_KEY = "budzet-sync-token", SYNC_FILE = "data/settings.enc.json";
+const LOCAL_ONLY = ["bankSeen","rebuilt1","csvDropped","syncAt","syncHash","bankLast"];
+S.sync = {};
+function repoInfo(){
+  const h = location.hostname, seg = location.pathname.split("/").filter(Boolean)[0];
+  return h.endsWith(".github.io") && seg ? {o:h.split(".")[0], r:seg} : null;
+}
+function u8b64(u){ let s=""; for(let i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(s); }
+async function syncEncrypt(obj, pass){
+  const salt=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12));
+  const base=await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
+  const key=await crypto.subtle.deriveKey({name:"PBKDF2", salt, iterations:200000, hash:"SHA-256"}, base, {name:"AES-GCM", length:256}, false, ["encrypt"]);
+  const ct=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM", iv}, key, new TextEncoder().encode(JSON.stringify(obj))));
+  return {app:"budzet-settings", v:1, salt:u8b64(salt), iv:u8b64(iv), data:u8b64(ct)};
+}
+function syncPayload(){
+  const st = {}; for(const [k,v] of Object.entries(S.settings||{})) if(!LOCAL_ONLY.includes(k)) st[k]=v;
+  const manual = {}, own = [];
+  for(const t of allTx()){
+    if(t.src==="demo") continue;
+    if(t.src==="bank"){ if(t.manual) manual[t.id]=t.cat; }
+    else own.push(t);
+  }
+  return {settings:st, manual, own};
+}
+function syncHash(p){ return hash(JSON.stringify(p)); }
+function applyPayload(p){
+  const keep = {}; for(const k of LOCAL_ONLY) if(S.settings && S.settings[k]!==undefined) keep[k]=S.settings[k];
+  S.settings = Object.assign(mergeSettings(p.settings||{}), keep);
+  const ownIds = new Set((p.own||[]).map(t=>t.id));
+  for(const [ym,items] of Object.entries(S.months)){
+    S.months[ym] = items.filter(t=>t.src==="bank" || t.src==="demo" || ownIds.has(t.id));
+    for(const t of S.months[ym]) if(t.src==="bank"){ if(p.manual && p.manual[t.id]){ t.cat=p.manual[t.id]; t.manual=true; } else if(t.manual){ t.manual=false; t.cat=categorize(t,S.settings); } }
+  }
+  const have = new Set(allTx().map(t=>t.id));
+  for(const t of p.own||[]) if(!have.has(t.id)){ const ym=t.date.slice(0,7); (S.months[ym]=S.months[ym]||[]).push(t); }
+  for(const [ym,items] of Object.entries(S.months)){ if(!items.length) delete S.months[ym]; }
+  if(!S.months[S.month]) S.month = allMonths().slice(-1)[0]||null;
+}
+async function ghApi(path, opt){
+  const tok = localStorage.getItem(SYNC_TOKEN_KEY), ri = repoInfo();
+  const r = await fetch(`https://api.github.com/repos/${ri.o}/${ri.r}/${path}`, Object.assign({cache:"no-store"}, opt||{}, {headers:Object.assign({"Accept":"application/vnd.github+json","Authorization":"Bearer "+tok}, (opt&&opt.headers)||{})}));
+  return r;
+}
+async function syncPull(){
+  const pass = localStorage.getItem(BANK_PASS_KEY); const ri = repoInfo();
+  if(!pass || !ri || S.demo || !(window.crypto && crypto.subtle)) return;
+  let raw = null;
+  try{
+    if(localStorage.getItem(SYNC_TOKEN_KEY)){
+      const r = await ghApi("contents/"+SYNC_FILE, {headers:{"Accept":"application/vnd.github.raw+json"}});
+      if(r.status===401||r.status===403){ S.sync={err:"Token do synchronizacji wygasł albo nie ma uprawnień — wpisz nowy."}; render(); return; }
+      if(r.ok) raw = await r.json();
+    } else {
+      const r = await fetch(SYNC_FILE+"?t="+Date.now(), {cache:"no-store"}); if(r.ok) raw = await r.json();
+    }
+  }catch(e){ return; }
+  if(!raw){ S.sync={...S.sync, none:true}; if(localStorage.getItem(SYNC_TOKEN_KEY)) syncPush(); return; }
+  if(raw.savedAt && S.settings.syncAt && raw.savedAt <= S.settings.syncAt){ S.sync={ok:true, at:raw.savedAt}; return; }
+  let p; try{ p = await bankDecrypt(raw, pass); }catch(e){ S.sync={err:"Ustawienia w chmurze są zaszyfrowane innym hasłem."}; render(); return; }
+  S.syncApplying = true;
+  applyPayload(p);
+  for(const t of allTx()) if(t.src!=="demo" && !t.manual) t.cat = categorize(t, S.settings);
+  S.settings.syncAt = raw.savedAt; S.settings.syncHash = syncHash(syncPayload());
+  save("settings"); Object.keys(S.months).forEach(saveMonth);
+  S.syncApplying = false;
+  S.sync = {ok:true, at:raw.savedAt, pulled:true};
+  render();
+}
+let syncTimer = null;
+function syncSchedule(){
+  if(S.syncApplying || S.demo || !localStorage.getItem(SYNC_TOKEN_KEY) || !repoInfo()) return;
+  clearTimeout(syncTimer); syncTimer = setTimeout(syncPush, 4000);
+}
+async function syncPush(force){
+  const pass = localStorage.getItem(BANK_PASS_KEY), tok = localStorage.getItem(SYNC_TOKEN_KEY);
+  if(!pass || !tok || !repoInfo() || S.demo) return;
+  const p = syncPayload(), h = syncHash(p);
+  if(!force && h===S.settings.syncHash) return;
+  try{
+    const enc = await syncEncrypt(p, pass); enc.savedAt = new Date().toISOString();
+    let sha;
+    const g = await ghApi("contents/"+SYNC_FILE);
+    if(g.status===401||g.status===403){ S.sync={err:"Token do synchronizacji wygasł albo nie ma uprawnień — wpisz nowy."}; render(); return; }
+    if(g.ok) sha = (await g.json()).sha;
+    const body = {message:"Ustawienia: synchronizacja", content:btoa(JSON.stringify(enc)+"\n")}; if(sha) body.sha = sha;
+    const r = await ghApi("contents/"+SYNC_FILE, {method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
+    if(!r.ok){ S.sync={err:"Nie udało się wysłać ustawień ("+r.status+")."}; render(); return; }
+    S.settings.syncAt = enc.savedAt; S.settings.syncHash = h; writeLocal();
+    S.sync = {ok:true, at:enc.savedAt, pushed:true};
+    if(S.view==="import") render();
+  }catch(e){ S.sync={err:"Brak internetu — wyślę ustawienia później."}; }
+}
+function viewSync(){
+  if(!repoInfo()) return "";
+  const has = !!localStorage.getItem(SYNC_TOKEN_KEY), Y = S.sync||{};
+  let h = `<div class="card"><h2>Ustawienia na wszystkich urządzeniach</h2>
+    <p class="muted small" style="margin:0">Kategorie, ręczne poprawki, podział i transakcje dodane ręcznie lub z CSV zapisuję zaszyfrowane Twoim hasłem w repozytorium. Na każdym telefonie i komputerze, na którym wpiszesz to samo hasło, zobaczysz to samo.</p>`;
+  if(Y.err) h += `<div class="banner warn small">${esc(Y.err)}</div>`;
+  if(S.settings.syncAt) h += `<p class="small" style="margin:6px 0 0">Ostatnia synchronizacja: <b>${new Date(S.settings.syncAt).toLocaleString("pl-PL")}</b></p>`;
+  if(has){
+    h += `<div class="row"><button class="btn primary" data-act="syncnow">Wyślij teraz</button><button class="btn ghost" data-act="syncoff">Wyłącz wysyłanie na tym urządzeniu</button></div>`;
+  } else {
+    h += `<p class="small" style="margin:8px 0 4px">To urządzenie tylko <b>odczytuje</b> ustawienia. Żeby zmiany z niego też się zapisywały, wklej token GitHub:</p>
+    <ol class="steps small" style="margin:0 0 6px"><li>Otwórz <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">nowy token na GitHubie</a>.</li><li>Repository access: <b>Only select repositories</b> → <b>${esc(repoInfo().r)}</b>.</li><li>Permissions → Repository → <b>Contents: Read and write</b>. Wygeneruj i skopiuj.</li></ol>
+    <div class="row"><input id="synctok" type="password" autocomplete="off" placeholder="github_pat_..."><button class="btn primary" data-act="syncon">Włącz</button></div>
+    <p class="muted small" style="margin:4px 0 0">Token zostaje tylko w tym urządzeniu i daje dostęp wyłącznie do tego repozytorium.</p>`;
+  }
+  return h + `</div>`;
+}
+
 // ---------- start ----------
 function start(){
   const q = new URLSearchParams(location.search);
@@ -567,8 +680,8 @@ function start(){
   S.loaded = true;
   try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
   render();
-  bankSync(false);
-  document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible") bankSync(false); });
+  bankSync(false).then(()=>syncPull());
+  document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible") bankSync(false).then(()=>syncPull()); });
   if("serviceWorker" in navigator && location.protocol==="https:"){ navigator.serviceWorker.register("sw.js").catch(()=>{}); }
 }
 function applyMigration(){ if(S.settings && S.settings._recat){ delete S.settings._recat; if(!S.demo){ recatAll(); save("settings"); } } }
@@ -1012,6 +1125,7 @@ function viewTx(){
 
 function viewImport(){
   let h = viewBank();
+  if(localStorage.getItem(BANK_PASS_KEY)) h += viewSync();
   h += `<div class="card">
     <h2>Uzupełnij z pliku CSV</h2>
     <p class="muted small">Gdy bank nie odda danych automatycznie albo chcesz starszą historię: pobierz w bankowości historię rachunku w formacie <b>CSV</b> i wrzuć ją tutaj. Transakcje, które już przyszły z banku, zostaną pominięte.</p>
@@ -1143,7 +1257,10 @@ document.addEventListener("click", e=>{
   if(a==="openjar"){ S.jarOpen = S.jarOpen===el.dataset.id ? null : el.dataset.id; render(); }
   if(a==="backup") downloadBackup();
   if(a==="bankpass"){ const v=($("#bankpass").value||"").trim(); if(!v) return; localStorage.setItem(BANK_PASS_KEY, v); bankSync(true); }
-  if(a==="banksync") bankSync(true);
+  if(a==="banksync") bankSync(true).then(()=>syncPull());
+  if(a==="syncon"){ const v=($("#synctok").value||"").trim(); if(!v) return; localStorage.setItem(SYNC_TOKEN_KEY, v); S.sync={}; syncPull().then(()=>syncPush(true)).then(()=>{ if(!S.sync.err) flash("Synchronizacja włączona."); render(); }); }
+  if(a==="syncnow") syncPush(true).then(()=>{ render(); if(!S.sync.err) flash("Ustawienia wysłane."); });
+  if(a==="syncoff"){ localStorage.removeItem(SYNC_TOKEN_KEY); S.sync={}; render(); }
   if(a==="bankforget"){ localStorage.removeItem(BANK_PASS_KEY); S.bank={}; render(); }
   if(a==="copycode"){ navigator.clipboard && navigator.clipboard.writeText(S.bankCode).then(()=>flash("Skopiowano kod."),()=>{}); }
   if(a==="restore") $("#bfile").click();
