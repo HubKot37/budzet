@@ -567,6 +567,22 @@ async function api(path, opt){
   const k = await apiKey();
   return fetch(path, Object.assign({cache:"no-store"}, opt||{}, {headers:Object.assign({"x-key":k||""}, (opt&&opt.headers)||{})}));
 }
+const CLOUD_URL = "https://budzet.budzet-slqwp.workers.dev";
+// stara wersja (GitHub Pages): jednorazowo wyślij ustawienia na serwer Cloudflare, żeby nowa wersja je przejęła
+async function migrateToCloud(force){
+  if(CLOUD || S.demo || !location.hostname.endsWith("github.io")) return;
+  const pass = localStorage.getItem(BANK_PASS_KEY); if(!pass) return;
+  if(S.settings.cloudMigrated && !force) return;
+  try{
+    const k = await apiKey();
+    const chk = await fetch(CLOUD_URL+"/api/settings", {headers:{"x-key":k}, cache:"no-store"});
+    if(chk.status===401) return;
+    const info = await chk.json();
+    const enc = await syncEncrypt(syncPayload(), pass); enc.savedAt = new Date().toISOString();
+    const r = await fetch(CLOUD_URL+"/api/settings", {method:"PUT", headers:{"x-key":k, "content-type":"application/json"}, body:JSON.stringify(enc)});
+    if(r.ok){ S.settings.cloudMigrated = true; save("settings"); flash("Przeniosłem Twoje kategorie i poprawki do nowej wersji aplikacji."); render(); }
+  }catch(e){}
+}
 async function cloudSync(){
   if(!CLOUD) return;
   try{ const r = await api("/api/sync", {method:"POST"}); if(r.status===401) S.bank={err:"Złe hasło do danych."}; }catch(e){}
@@ -980,7 +996,7 @@ function start(){
   S.loaded = true;
   try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
   render();
-  bankSync(false).then(()=>syncPull()).then(()=>pushLoad());
+  bankSync(false).then(()=>syncPull()).then(()=>pushLoad()).then(()=>migrateToCloud());
   document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible") bankSync(false).then(()=>syncPull()); });
   if("serviceWorker" in navigator && location.protocol==="https:"){ navigator.serviceWorker.register("sw.js").catch(()=>{}); }
 }
@@ -1173,6 +1189,7 @@ function render(){
   if(!S.settings){ app.innerHTML = `<div class="card"><p class="muted">${S.err?esc(S.err):"Wczytuję dane…"}</p></div>`; return; }
   let h = "";
   if(S.err) h += `<div class="banner warn">${esc(S.err)}</div>`;
+  if(!CLOUD && location.hostname.endsWith("github.io")) h += `<div class="banner"><b>Nowa wersja aplikacji</b> z powiadomieniami jest pod adresem <a href="${CLOUD_URL}/">${CLOUD_URL.replace("https://","")}</a>. Ta wersja nie aktualizuje się już sama.${S.settings&&S.settings.cloudMigrated?" Twoje kategorie są już przeniesione.":""}</div>`;
   if(S.demo) h += `<div class="banner">To są <b>przykładowe dane</b>, żebyś zobaczył jak to działa. Połącz bank w zakładce <a href="#import">Bank</a>, a przykłady znikną, gdy przyjdą pierwsze transakcje.</div>`;
   if(S.view==="przeglad") h += viewOverview();
   if(S.view==="podzial") h += viewSplit();

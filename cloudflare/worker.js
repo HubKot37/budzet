@@ -239,6 +239,17 @@ export default {
         return Response.redirect(url.origin + "/?linked=" + encodeURIComponent(s.aspsp?.name || "bank") + "#import", 302);
       }
       if (p.startsWith("/api/")) {
+        const origin = req.headers.get("origin") || "";
+        if (origin === "https://hubkot37.github.io") {
+          const cors = { "access-control-allow-origin": origin, "access-control-allow-methods": "GET,PUT,POST,OPTIONS", "access-control-allow-headers": "x-key,content-type", "access-control-max-age": "86400" };
+          if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+          if (p === "/api/settings" && (req.method === "PUT" || req.method === "GET")) {
+            if (!(await authed(req, env))) return json({ error: "Złe hasło." }, 401, cors);
+            if (req.method === "GET") { const raw = await env.DATA.get("settings"); return json(raw ? { exists: true, savedAt: JSON.parse(raw).savedAt } : { exists: false }, 200, cors); }
+            const b = await req.text(); if (b.length > 2e6) return json({ error: "za duże" }, 413, cors); JSON.parse(b); await env.DATA.put("settings", b); return json({ ok: true }, 200, cors);
+          }
+          return json({ error: "nie ma" }, 404, cors);
+        }
         if (p === "/api/push/key") return json({ key: env.VAPID_PUBLIC });
         if (p === "/api/ping") return json({ ok: true, mode: "cloudflare" });
         if (!(await authed(req, env))) return json({ error: "Złe hasło." }, 401);
