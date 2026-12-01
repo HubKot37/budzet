@@ -1183,6 +1183,36 @@ $("#modal").addEventListener("click", e=>{ if(e.target.id==="modal") closeModal(
 function confirmBox(text, label, fn){ modal(`<p>${esc(text)}</p><div class="row"><button class="btn primary" id="mm-ok">${esc(label)}</button><button class="btn" data-act="modal-close">Anuluj</button></div>`); $("#mm-ok").onclick=()=>{ closeModal(); fn(); }; }
 function flash(text){ modal(`<p>${esc(text)}</p><div class="row"><button class="btn primary" data-act="modal-close">OK</button></div>`); }
 
+// ---------- uwagi od użytkowników ----------
+const FEEDBACK_REPO = "HubKot37/budzet";
+(function(){
+  const b=document.createElement("button");
+  b.className="btn"; b.id="fbbtn"; b.textContent="💬 Uwagi"; b.setAttribute("aria-label","Zgłoś błąd lub pomysł");
+  b.style.cssText="position:fixed;right:14px;bottom:14px;z-index:50;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.25)";
+  b.onclick=openFeedback; document.body.appendChild(b);
+})();
+function openFeedback(){
+  modal(`<h2 style="margin-top:0">Napisz do autora</h2>
+    <p class="muted small" style="margin:0">Czego Ci brakuje albo co nie działa? Dziękuję za każdą uwagę!</p>
+    <div class="row" style="gap:14px;margin:10px 0">
+      <label class="row small" style="gap:6px"><input type="radio" name="fbtype" value="Pomysł" checked> 💡 Brakuje mi…</label>
+      <label class="row small" style="gap:6px"><input type="radio" name="fbtype" value="Błąd"> 🐞 Znalazłem błąd</label>
+    </div>
+    <textarea id="fbtext" rows="5" style="width:100%;box-sizing:border-box" placeholder="Opisz krótko. Przy błędzie: co kliknąłeś i co się stało."></textarea>
+    <p class="muted small">Otworzy się GitHub z gotową wiadomością — wystarczy kliknąć „Create”. Potrzebne darmowe konto GitHub. Wiadomość będzie publiczna, nie wpisuj danych z konta bankowego.</p>
+    <div class="row"><button class="btn primary" id="fbsend">Wyślij</button><button class="btn" data-act="modal-close">Anuluj</button></div>`);
+  $("#fbtext").focus();
+  $("#fbsend").onclick=()=>{
+    const txt=$("#fbtext").value.trim(); if(!txt){ $("#fbtext").focus(); return; }
+    const type=(document.querySelector("input[name=fbtype]:checked")||{}).value||"Pomysł";
+    const title=(type==="Błąd"?"🐞 ":"💡 ")+txt.split(String.fromCharCode(10))[0].slice(0,70);
+    const NL=String.fromCharCode(10);
+    const body=txt+NL+NL+"---"+NL+"Zakładka: "+S.view+" · Ekran: "+innerWidth+"×"+innerHeight+" · "+navigator.userAgent;
+    window.open("https://github.com/"+FEEDBACK_REPO+"/issues/new?title="+encodeURIComponent(title)+"&body="+encodeURIComponent(body),"_blank","noopener");
+    closeModal(); flash("Dzięki! W nowej karcie kliknij „Create”, żeby wysłać.");
+  };
+}
+
 start();
 </script>
 </body>
